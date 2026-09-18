@@ -23,6 +23,7 @@ This is an opinionated C++23 library which wraps SDL2 functionality and includes
   - Mouse events
   - Keyboard events
   - Opt-in game-controller events and state queries
+  - System mouse cursors, PNG color cursors, and cursor visibility
 - Logging
   - Log Levels
   - Log with filename and line number

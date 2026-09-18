@@ -24,6 +24,40 @@
 #include <algorithm>
 
 namespace sdl2w {
+namespace {
+
+SDL_SystemCursor toSdlSystemCursor(SystemCursor cursor) {
+  switch (cursor) {
+  case SystemCursor::Arrow:
+    return SDL_SYSTEM_CURSOR_ARROW;
+  case SystemCursor::IBeam:
+    return SDL_SYSTEM_CURSOR_IBEAM;
+  case SystemCursor::Wait:
+    return SDL_SYSTEM_CURSOR_WAIT;
+  case SystemCursor::Crosshair:
+    return SDL_SYSTEM_CURSOR_CROSSHAIR;
+  case SystemCursor::WaitArrow:
+    return SDL_SYSTEM_CURSOR_WAITARROW;
+  case SystemCursor::SizeNWSE:
+    return SDL_SYSTEM_CURSOR_SIZENWSE;
+  case SystemCursor::SizeNESW:
+    return SDL_SYSTEM_CURSOR_SIZENESW;
+  case SystemCursor::SizeWE:
+    return SDL_SYSTEM_CURSOR_SIZEWE;
+  case SystemCursor::SizeNS:
+    return SDL_SYSTEM_CURSOR_SIZENS;
+  case SystemCursor::SizeAll:
+    return SDL_SYSTEM_CURSOR_SIZEALL;
+  case SystemCursor::No:
+    return SDL_SYSTEM_CURSOR_NO;
+  case SystemCursor::Hand:
+    return SDL_SYSTEM_CURSOR_HAND;
+  }
+  THROW_RUNTIME_ERROR("[sdl2w] Invalid system cursor");
+}
+
+} // namespace
+
 bool Window::_soundEnabled = true;
 bool Window::_inputEnabled = true;
 bool Window::_isInit = false;
@@ -117,6 +151,15 @@ Window::~Window() {
   events.disableControllers();
   store.clear();
   draw.releaseRendererResources();
+  SDL_Cursor* defaultCursor = SDL_GetDefaultCursor();
+  if (defaultCursor != nullptr) {
+    SDL_SetCursor(defaultCursor);
+  }
+  for (int i = 0; i < kSystemCursorCount; ++i) {
+    systemCursors[i].reset();
+  }
+  colorCursor.reset();
+  colorCursorActive = false;
   SDL_DestroyRenderer(sdlRenderer);
   SDL_DestroyWindow(sdlWindow);
   sdlRenderer = nullptr;
@@ -426,6 +469,67 @@ void Window::setFullscreen(bool enabled) {
     LOG(WARN) << "[sdl2w] Could not change fullscreen state: " << SDL_GetError()
               << Logger::endl;
   }
+}
+
+void Window::setSystemCursor(SystemCursor cursor) {
+  const int index = static_cast<int>(cursor);
+  if (index < 0 || index >= kSystemCursorCount) {
+    THROW_RUNTIME_ERROR("[sdl2w] Invalid system cursor");
+  }
+  currentSystemCursor = cursor;
+  colorCursorActive = false;
+  if (!systemCursors[index]) {
+    SDL_Cursor* created = SDL_CreateSystemCursor(toSdlSystemCursor(cursor));
+    if (created == nullptr) {
+      LOG(WARN) << "[sdl2w] Could not create system cursor: " << SDL_GetError()
+                << Logger::endl;
+      if (SDL_Cursor* defaultCursor = SDL_GetDefaultCursor()) {
+        SDL_SetCursor(defaultCursor);
+      }
+      return;
+    }
+    systemCursors[index].reset(created);
+  }
+  SDL_SetCursor(systemCursors[index].get());
+}
+
+void Window::setColorCursorFromFile(std::string_view path, int hotX, int hotY) {
+  if (hotX < 0 || hotY < 0) {
+    THROW_RUNTIME_ERROR("[sdl2w] Cursor hotspot must be non-negative");
+  }
+  const bmin::String pathStr(path.data(), path.size());
+  SDL_Surface* loadedImage = IMG_Load(pathStr.cStr());
+  if (loadedImage == nullptr) {
+    THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Could not load cursor image '") +
+                        pathStr + "': " + IMG_GetError());
+  }
+  bmin::UniquePtr<SDL_Surface, SDL_Deleter> surface(loadedImage);
+  if (hotX >= surface->w || hotY >= surface->h) {
+    THROW_RUNTIME_ERROR("[sdl2w] Cursor hotspot is outside the image");
+  }
+  colorCursorActive = true;
+  SDL_Cursor* created = SDL_CreateColorCursor(surface.get(), hotX, hotY);
+  if (created == nullptr) {
+    LOG(WARN) << "[sdl2w] Could not create color cursor: " << SDL_GetError()
+              << Logger::endl;
+    colorCursor.reset();
+    return;
+  }
+  colorCursor.reset(created);
+  SDL_SetCursor(colorCursor.get());
+}
+
+void Window::resetCursor() { setSystemCursor(SystemCursor::Arrow); }
+
+void Window::setCursorVisible(bool visible) {
+  if (SDL_ShowCursor(visible ? SDL_ENABLE : SDL_DISABLE) < 0) {
+    LOG(WARN) << "[sdl2w] Could not change cursor visibility: "
+              << SDL_GetError() << Logger::endl;
+  }
+}
+
+bool Window::isCursorVisible() const {
+  return SDL_ShowCursor(SDL_QUERY) == SDL_ENABLE;
 }
 
 #ifdef __EMSCRIPTEN__

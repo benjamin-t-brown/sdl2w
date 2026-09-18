@@ -6,6 +6,7 @@ struct SDL_Window;
 struct SDL_Renderer;
 struct SDL_Texture;
 struct SDL_Surface;
+struct SDL_Cursor;
 struct Mix_Chunk;
 #ifdef __EMSCRIPTEN__
 typedef struct _TTF_Font TTF_Font;
@@ -51,6 +52,7 @@ struct SDL_Deleter {
   void operator()(SDL_Renderer* p) const;
   void operator()(SDL_Texture* p) const;
   void operator()(SDL_Surface* p) const;
+  void operator()(SDL_Cursor* p) const;
   void operator()(Mix_Chunk* p) const;
   void operator()(TTF_Font* p) const;
   void operator()(Mix_Music* p) const;

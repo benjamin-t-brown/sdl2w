@@ -40,6 +40,7 @@ struct SDL_Deleter {
   void operator()(SDL_Renderer* p) const;
   void operator()(SDL_Texture* p) const;
   void operator()(SDL_Surface* p) const;
+  void operator()(SDL_Cursor* p) const;
   void operator()(Mix_Chunk* p) const;
   void operator()(TTF_Font* p) const;
   void operator()(Mix_Music* p) const;

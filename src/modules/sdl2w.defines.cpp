@@ -34,6 +34,11 @@ void SDL_Deleter::operator()(SDL_Surface* p) const {
     SDL_FreeSurface(p);
   }
 }
+void SDL_Deleter::operator()(SDL_Cursor* p) const {
+  if (p != nullptr) {
+    SDL_FreeCursor(p);
+  }
+}
 void SDL_Deleter::operator()(TTF_Font* p) const {
   if (p != nullptr) {
     TTF_CloseFont(p);

@@ -4,6 +4,7 @@ struct SDL_Window;
 struct SDL_Renderer;
 struct SDL_Texture;
 struct SDL_Surface;
+struct SDL_Cursor;
 struct Mix_Chunk;
 #ifdef __EMSCRIPTEN__
 typedef struct _TTF_Font TTF_Font;

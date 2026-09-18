@@ -36,6 +36,21 @@ export namespace sdl2w {
 
 constexpr const char* FONT_DEFAULT = "default";
 
+enum class SystemCursor {
+  Arrow,
+  IBeam,
+  Wait,
+  Crosshair,
+  WaitArrow,
+  SizeNWSE,
+  SizeNESW,
+  SizeWE,
+  SizeNS,
+  SizeAll,
+  No,
+  Hand
+};
+
 struct Window2Params {
   DrawMode mode = DrawMode::GPU;
   bmin::String title;
@@ -85,6 +100,12 @@ class Window {
   double maxDeltaTime = 100.0;
   bool firstLoop = true;
   bool isLooping = false;
+  static constexpr int kSystemCursorCount =
+      static_cast<int>(SystemCursor::Hand) + 1;
+  bmin::UniquePtr<SDL_Cursor, SDL_Deleter> systemCursors[kSystemCursorCount];
+  bmin::UniquePtr<SDL_Cursor, SDL_Deleter> colorCursor;
+  SystemCursor currentSystemCursor = SystemCursor::Arrow;
+  bool colorCursorActive = false;
 
   static bool _isInit;
   static bool _audioInitialized;
@@ -138,6 +159,13 @@ public:
   void setMaxDeltaTime(double ms);
   void setTitle(std::string_view title);
   void setFullscreen(bool enabled);
+  void setSystemCursor(SystemCursor cursor);
+  SystemCursor getSystemCursor() const { return currentSystemCursor; }
+  void setColorCursorFromFile(std::string_view path, int hotX, int hotY);
+  bool hasColorCursor() const { return colorCursorActive; }
+  void resetCursor();
+  void setCursorVisible(bool visible);
+  bool isCursorVisible() const;
   bool enableControllers() { return events.enableControllers(); }
   void disableControllers() { events.disableControllers(); }
 

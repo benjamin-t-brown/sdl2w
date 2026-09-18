@@ -171,6 +171,44 @@ void testWindowAndText() {
             "window registers as the single active instance");
       check(!window.getEvents().areControllersEnabled(),
             "window construction does not scan controllers");
+      check(window.getSystemCursor() == sdl2w::SystemCursor::Arrow,
+            "window starts with the default arrow cursor");
+      check(window.isCursorVisible(), "window starts with a visible cursor");
+      window.setSystemCursor(sdl2w::SystemCursor::Hand);
+      check(window.getSystemCursor() == sdl2w::SystemCursor::Hand,
+            "setSystemCursor updates the active system cursor");
+      window.setSystemCursor(sdl2w::SystemCursor::Crosshair);
+      check(window.getSystemCursor() == sdl2w::SystemCursor::Crosshair,
+            "setSystemCursor can switch to another system cursor");
+      window.resetCursor();
+      check(window.getSystemCursor() == sdl2w::SystemCursor::Arrow,
+            "resetCursor restores the default arrow cursor");
+      window.setCursorVisible(false);
+      check(!window.isCursorVisible(), "setCursorVisible can hide the cursor");
+      window.setCursorVisible(true);
+      check(window.isCursorVisible(), "setCursorVisible can show the cursor");
+      window.setColorCursorFromFile("../example/assets/ken_example.png", 0, 0);
+      check(window.hasColorCursor(),
+            "setColorCursorFromFile activates a color cursor");
+      window.resetCursor();
+      check(!window.hasColorCursor() &&
+                window.getSystemCursor() == sdl2w::SystemCursor::Arrow,
+            "resetCursor clears a color cursor");
+      bool missingImageRejected = false;
+      try {
+        window.setColorCursorFromFile("missing-cursor.png", 0, 0);
+      } catch (const std::exception&) {
+        missingImageRejected = true;
+      }
+      check(missingImageRejected, "missing cursor images are rejected");
+      bool hotspotRejected = false;
+      try {
+        window.setColorCursorFromFile("../example/assets/ken_example.png",
+                                      99999, 0);
+      } catch (const std::exception&) {
+        hotspotRejected = true;
+      }
+      check(hotspotRejected, "hotspots outside the image are rejected");
       check(window.getAverageFrameTime() == 0.0 && window.getFps() == 0.0,
             "frame statistics are safe before the render loop starts");
       store.loadAndStoreFont("default", "../example/assets/monofonto.ttf");
