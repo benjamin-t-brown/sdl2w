@@ -476,6 +476,9 @@ void Draw::renderIntermediate() {
                    renderRotationAngle,
                    nullptr,
                    SDL_FLIP_NONE);
+  if (bezelTexture != nullptr) {
+    SDL_RenderCopy(sdlRenderer, bezelTexture, nullptr, nullptr);
+  }
 #else
   SDL_RenderClear(sdlRenderer);
   SDL_RenderCopyEx(sdlRenderer,

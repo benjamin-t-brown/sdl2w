@@ -40,9 +40,9 @@ static int controllerButtonToKey(Uint8 btn) {
   case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
     return SDLK_LSHIFT;
   case SDL_CONTROLLER_BUTTON_X:
+  case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
     return SDLK_z;
   case SDL_CONTROLLER_BUTTON_Y:
-  case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
     return SDLK_DOWN;
   case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
     return SDLK_LEFT;
@@ -139,9 +139,9 @@ static int vitaButtonToKey(int btn) {
   case VITA_BTN_L:
     return SDLK_LSHIFT;
   case VITA_BTN_SQUARE:
+  case VITA_BTN_R:
     return SDLK_z;
   case VITA_BTN_TRIANGLE:
-  case VITA_BTN_R:
     return SDLK_DOWN;
   case VITA_BTN_LEFT:
     return SDLK_LEFT;

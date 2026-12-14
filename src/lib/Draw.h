@@ -84,6 +84,7 @@ class Draw {
 
   SDL_Renderer* sdlRenderer = nullptr;
   SDL_Texture* intermediate = nullptr;
+  SDL_Texture* bezelTexture = nullptr;
 
   SDL_Color backgroundColor = {0, 0, 0, 255};
   double renderRotationAngle = 0.0;
@@ -110,6 +111,7 @@ public:
     return {renderWidth, renderHeight};
   }
   void setRenderRotationAngle(double angle) { renderRotationAngle = angle; }
+  void setBezelTexture(SDL_Texture* tex) { bezelTexture = tex; }
   void setGlobalAlpha(int alpha) { globalAlpha = alpha; }
   int getGlobalAlpha() const { return globalAlpha; }
 
