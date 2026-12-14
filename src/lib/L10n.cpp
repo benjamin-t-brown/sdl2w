@@ -1,5 +1,6 @@
 #include "L10n.h"
 #include "Defines.h"
+#include "Defines.h"
 #include "Logger.h"
 #include <string_view>
 #include <unordered_map>
@@ -28,7 +29,7 @@ void L10n::init(const std::vector<std::string>& langs) {
     try {
       LOG(DEBUG) << "[sdl2w] Loading translation file "
                  << (std::string(ASSETS_PREFIX) + path) << Logger::endl;
-      std::ifstream file(std::string(ASSETS_PREFIX) + path);
+      std::ifstream file(resolvePath(path));
       if (!file) {
         LOG_LINE(ERROR) << "[sdl2w] Error opening file: " << path
                         << Logger::endl;

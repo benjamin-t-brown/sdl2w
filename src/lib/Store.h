@@ -5,6 +5,7 @@
 
 #include "Animation.h"
 #include "Defines.h"
+#include <list>
 #include <memory>
 #include <string_view>
 #include <unordered_map>
@@ -26,6 +27,11 @@ public:
       musics;
 
   std::unordered_map<std::string, std::string> fontAliases;
+  std::unordered_map<std::string, std::string> fontPaths;
+  std::list<std::string> dynamicTextureOrder;
+  std::unordered_map<std::string, std::list<std::string>::iterator>
+      dynamicTextureOrderMap;
+  size_t maxDynamicTextures = 256;
   AnimationDefinition defaultAnimDef = AnimationDefinition("default", false);
 
   Store() {}

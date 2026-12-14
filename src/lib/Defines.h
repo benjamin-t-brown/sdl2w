@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 struct SDL_Window;
@@ -26,6 +27,17 @@ namespace sdl2w {
 const std::string_view FAIL_ERROR_TEXT{"sdl2w fail"};
 const std::string_view INDEXDB_PREFIX{"sdl2wdata"};
 const std::string_view ASSETS_PREFIX{""};
+
+inline std::string resolvePath(std::string_view path) {
+#ifdef __vita__
+  if (path.find(':') != std::string_view::npos) {
+    return std::string(path);
+  }
+  return "app0:" + std::string(path);
+#else
+  return std::string(ASSETS_PREFIX) + std::string(path);
+#endif
+}
 
 enum TextSize {
   TEXT_SIZE_10 = 10,

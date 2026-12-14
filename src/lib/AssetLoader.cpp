@@ -166,7 +166,7 @@ void AssetLoader::initFs() {
 }
 
 void AssetLoader::loadPicture(std::string_view name, std::string_view path) {
-  const std::string pathStr(path);
+  const std::string pathStr = resolvePath(path);
   SDL_Surface* loadedImage = IMG_Load(pathStr.c_str());
 
   if (loadedImage == nullptr) {
@@ -250,7 +250,7 @@ void AssetLoader::loadSpriteAssetsFromFile(std::string_view path) {
   const std::string pathStr(path);
   LOG(DEBUG) << "[sdl2w] Loading sprite assets from file "
              << (std::string(ASSETS_PREFIX) + pathStr) << Logger::endl;
-  std::ifstream file(std::string(ASSETS_PREFIX) + pathStr);
+  std::ifstream file(resolvePath(pathStr));
   if (!file.is_open()) {
     LOG_LINE(ERROR) << "[sdl2w] Failed to open file: "
                     << (std::string(ASSETS_PREFIX) + pathStr) << Logger::endl;
@@ -325,7 +325,7 @@ void AssetLoader::loadAnimationAssetsFromFile(std::string_view path) {
     std::string animName = "";
     std::string line;
 
-    std::ifstream file(std::string(ASSETS_PREFIX) + pathStr);
+    std::ifstream file(resolvePath(pathStr));
 
     int lineOffset = 0;
 
@@ -375,7 +375,7 @@ void AssetLoader::loadSoundAssetsFromFile(std::string_view path) {
   const std::string pathStr(path);
   LOG(DEBUG) << "[sdl2w] Loading sound assets from file "
              << (std::string(ASSETS_PREFIX) + pathStr) << Logger::endl;
-  std::ifstream file(std::string(ASSETS_PREFIX) + pathStr);
+  std::ifstream file(resolvePath(pathStr));
   if (!file.is_open()) {
     LOG_LINE(ERROR) << "[sdl2w] Failed to open file: "
                     << (std::string(ASSETS_PREFIX) + pathStr) << Logger::endl;
@@ -408,7 +408,7 @@ void AssetLoader::loadAssetFile(std::string_view path) {
   const std::string pathStr(path);
   LOG(DEBUG) << "[sdl2w] Loading asset file "
              << (std::string(ASSETS_PREFIX) + pathStr) << Logger::endl;
-  std::ifstream file(std::string(ASSETS_PREFIX) + pathStr);
+  std::ifstream file(resolvePath(pathStr));
   if (!file.is_open()) {
     LOG_LINE(ERROR) << "[sdl2w] Failed to open file: "
                     << (std::string(ASSETS_PREFIX) + pathStr) << Logger::endl;
@@ -621,7 +621,7 @@ std::string loadFileAsString(std::string_view path) {
 #else
   LOG(DEBUG) << "[sdl2w] Loading file "
              << (std::string(ASSETS_PREFIX) + pathStr) << Logger::endl;
-  std::ifstream file(std::string(ASSETS_PREFIX) + pathStr);
+  std::ifstream file(resolvePath(pathStr));
 
   if (!file) {
     LOG_LINE(ERROR) << "[sdl2w] Error opening file: " << pathStr
@@ -646,7 +646,7 @@ void saveFileAsString(std::string_view path, std::string_view content) {
   const std::string pathStr(path);
   LOG(DEBUG) << "[sdl2w] Saving file " << (std::string(ASSETS_PREFIX) + pathStr)
              << Logger::endl;
-  std::ofstream file(std::string(ASSETS_PREFIX) + pathStr);
+  std::ofstream file(resolvePath(pathStr));
 #endif
 
   if (!file) {

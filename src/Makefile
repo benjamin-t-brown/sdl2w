@@ -17,6 +17,7 @@ EMCC_SDL_PORTS=\
 -s USE_SDL=2\
 -s USE_SDL_IMAGE=2\
 -s USE_SDL_MIXER=2\
+-s SDL2_MIXER_FORMATS='["ogg"]'\
 -s SDL2_IMAGE_FORMATS='["png"]'\
 -s USE_SDL_TTF=2\
 -s USE_SDL_GFX=2
@@ -35,6 +36,13 @@ ifeq ($(TARGET),wasm)
     LIBS =
     CXX = em++
     AR = emar
+else ifeq ($(TARGET),vita)
+    VITASDK ?= /c/progs/vitasdk
+    INCLUDES = -I. -I$(VITASDK)/arm-vita-eabi/include
+    FLAGS = -Wall -Wno-psabi -std=c++23 -O2
+    LIBS =
+    CXX = $(VITASDK)/bin/arm-vita-eabi-g++
+    AR = $(VITASDK)/bin/arm-vita-eabi-ar
 else
     INCLUDES += -I.
     FLAGS += -Wall -std=c++23
@@ -55,8 +63,8 @@ else
 endif
 TARGET_SUFFIX = $(TARGET)
 
-OBJ_OUTPUT_DIR = $(BASE_BUILD_DIR)/obj
-LIB_OUTPUT_DIR = $(BASE_BUILD_DIR)/lib
+OBJ_OUTPUT_DIR = $(BASE_BUILD_DIR)/obj/$(TARGET)
+LIB_OUTPUT_DIR = $(BASE_BUILD_DIR)/lib/$(TARGET)
 BIN_OUTPUT_DIR = $(BASE_BUILD_DIR)/bin
 TOOLS_OUTPUT_DIR = $(BASE_BUILD_DIR)/tools
 INSTALL_DIR = ../sdl2w
@@ -77,6 +85,9 @@ native:
 
 wasm:
 	@$(MAKE) all TARGET=wasm
+
+vita:
+	@$(MAKE) all TARGET=vita
 
 files:
 	@echo $(CODE)

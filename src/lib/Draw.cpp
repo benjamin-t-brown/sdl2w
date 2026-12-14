@@ -195,8 +195,6 @@ void Draw::drawTexture(SDL_Texture* tex, const RenderableParams& params) {
 }
 
 void Draw::drawTexture(SDL_Texture* tex, const RenderableParamsEx& params) {
-  SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-
   auto [scaleLocal,
         angleDeg,
         x,
@@ -227,7 +225,6 @@ void Draw::drawTexture(SDL_Texture* tex, const RenderableParamsEx& params) {
   };
   const SDL_Rect clip = {clipX, clipY, clipW, clipH};
 
-  SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
   SDL_RenderCopyEx(sdlRenderer, tex, &clip, &pos, angleDeg, nullptr, flip);
 }
 
@@ -246,8 +243,11 @@ void Draw::setSdlRenderer(SDL_Renderer* r,
                                      SDL_TEXTUREACCESS_TARGET,
                                      renderWidth,
                                      renderHeight);
+#ifndef __vita__
   SDL_SetTextureBlendMode(intermediate, SDL_BLENDMODE_BLEND);
+#endif
 
+  SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
   SDL_SetRenderTarget(sdlRenderer, intermediate);
 }
 
@@ -452,6 +452,7 @@ void Draw::drawCircle(
 }
 
 void Draw::clearScreen() {
+  SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
   SDL_SetRenderTarget(sdlRenderer, intermediate);
   SDL_SetRenderDrawColor(sdlRenderer,
                          backgroundColor.r,
@@ -463,6 +464,19 @@ void Draw::clearScreen() {
 
 void Draw::renderIntermediate() {
   SDL_SetRenderTarget(sdlRenderer, nullptr);
+#ifdef __vita__
+  SDL_SetRenderDrawColor(sdlRenderer, 0, 0, 0, 255);
+  SDL_RenderClear(sdlRenderer);
+  const int scaledW = (544 * renderWidth) / renderHeight;
+  const SDL_Rect dstRect = {(960 - scaledW) / 2, 0, scaledW, 544};
+  SDL_RenderCopyEx(sdlRenderer,
+                   intermediate,
+                   nullptr,
+                   &dstRect,
+                   renderRotationAngle,
+                   nullptr,
+                   SDL_FLIP_NONE);
+#else
   SDL_RenderClear(sdlRenderer);
   SDL_RenderCopyEx(sdlRenderer,
                    intermediate,
@@ -471,7 +485,9 @@ void Draw::renderIntermediate() {
                    renderRotationAngle,
                    nullptr,
                    SDL_FLIP_NONE);
+#endif
   SDL_RenderPresent(sdlRenderer);
+  SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
   SDL_SetRenderTarget(sdlRenderer, intermediate);
   clearScreen();
 }

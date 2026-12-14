@@ -72,14 +72,34 @@ void Store::storeTexture(std::string_view name, SDL_Texture* tex) {
     LOG(WARN) << "[sdl2w] WARNING Texture with name '" << name
               << "' already exists. '" << name << "'" << Logger::endl;
   }
+  if (tex != nullptr) {
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+  }
   textures[nameStr] = std::unique_ptr<SDL_Texture, SDL_Deleter>(tex);
 }
 
 void Store::storeDynamicTexture(std::string_view name, SDL_Texture* tex) {
-  // LOG_LINE(DEBUG) << "[sdl2w] Store dynamic texture: " << name <<
-  // Logger::endl;
-  dynamicTextures[std::string(name)] =
-      std::unique_ptr<SDL_Texture, SDL_Deleter>(tex);
+  const std::string nameStr(name);
+  if (tex != nullptr) {
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+  }
+  auto existingIt = dynamicTextureOrderMap.find(nameStr);
+  if (existingIt != dynamicTextureOrderMap.end()) {
+    dynamicTextureOrder.splice(dynamicTextureOrder.begin(), dynamicTextureOrder,
+                               existingIt->second);
+  } else {
+    while (maxDynamicTextures > 0 &&
+           dynamicTextures.size() >= maxDynamicTextures &&
+           !dynamicTextureOrder.empty()) {
+      const std::string& oldest = dynamicTextureOrder.back();
+      dynamicTextures.erase(oldest);
+      dynamicTextureOrderMap.erase(oldest);
+      dynamicTextureOrder.pop_back();
+    }
+    dynamicTextureOrder.push_front(nameStr);
+    dynamicTextureOrderMap[nameStr] = dynamicTextureOrder.begin();
+  }
+  dynamicTextures[nameStr] = std::unique_ptr<SDL_Texture, SDL_Deleter>(tex);
 }
 
 void Store::storeSprite(std::string_view name, Sprite* sprite) {
@@ -106,39 +126,21 @@ AnimationDefinition& Store::storeAnimationDefinition(std::string_view name,
 }
 
 void Store::loadAndStoreFont(std::string_view name, std::string_view path) {
-  const std::string pathStr(path);
-  static const std::vector<int> sizes = {TEXT_SIZE_10,
-                                         TEXT_SIZE_12,
-                                         TEXT_SIZE_14,
-                                         TEXT_SIZE_15,
-                                         TEXT_SIZE_16,
-                                         TEXT_SIZE_18,
-                                         TEXT_SIZE_20,
-                                         TEXT_SIZE_22,
-                                         TEXT_SIZE_24,
-                                         TEXT_SIZE_28,
-                                         TEXT_SIZE_32,
-                                         TEXT_SIZE_36,
-                                         TEXT_SIZE_48,
-                                         TEXT_SIZE_60,
-                                         TEXT_SIZE_72};
+  const std::string nameStr(name);
+  const std::string pathStr = resolvePath(path);
 
-  for (const int& size : sizes) {
-    const std::string key = std::string(name) + std::to_string(size);
-    fonts[key] = std::unique_ptr<TTF_Font, SDL_Deleter>(
-        TTF_OpenFont(pathStr.c_str(), size));
-
-    if (!fonts[key]) {
-      auto error = std::string(SDL_GetError());
-      LOG(ERROR) << "[sdl2w] ERROR Failed to load font '" << pathStr << "': reason= " << error << LOG_ENDL;
-      throw std::string("[sdl2w] ERROR Failed to load font '" + pathStr +
-                        "': reason= " + error);
-    }
-
-    fonts[key + "o"] = std::unique_ptr<TTF_Font, SDL_Deleter>(
-        TTF_OpenFont(pathStr.c_str(), size));
-    TTF_SetFontOutline(fonts[key + "o"].get(), 1);
+  // Validate font path immediately with a single size; other sizes load lazily in getFont().
+  const std::string key = nameStr + std::to_string(TEXT_SIZE_16);
+  fonts[key] = std::unique_ptr<TTF_Font, SDL_Deleter>(
+      TTF_OpenFont(pathStr.c_str(), TEXT_SIZE_16));
+  if (!fonts[key]) {
+    auto error = std::string(SDL_GetError());
+    LOG(ERROR) << "[sdl2w] ERROR Failed to load font '" << pathStr
+               << "': reason= " << error << LOG_ENDL;
+    throw std::string("[sdl2w] ERROR Failed to load font '" + pathStr +
+                      "': reason= " + error);
   }
+  fontPaths[nameStr] = pathStr;
 }
 
 void Store::createFontAlias(std::string_view aliasName,
@@ -154,7 +156,7 @@ void Store::createFontAlias(std::string_view aliasName,
 
 void Store::storeSound(std::string_view name, std::string_view path) {
   const std::string nameStr(name);
-  const std::string pathStr(path);
+  const std::string pathStr = resolvePath(path);
   if (sounds.find(nameStr) != sounds.end()) {
     LOG(WARN) << "[sdl2w] WARNING Sound with name '" << name
               << "' already exists. '" << name << "'" << Logger::endl;
@@ -171,7 +173,7 @@ void Store::storeSound(std::string_view name, std::string_view path) {
 
 void Store::storeMusic(std::string_view name, std::string_view path) {
   const std::string nameStr(name);
-  const std::string pathStr(path);
+  const std::string pathStr = resolvePath(path);
   if (musics.find(nameStr) != musics.end()) {
     LOG(WARN) << "[sdl2w] WARNING Music with name '" << name
               << "' already exists. '" << name << "'" << Logger::endl;
@@ -200,6 +202,12 @@ SDL_Texture* Store::getDynamicTexture(std::string_view name) {
   const std::string nameStr(name);
   auto pair = dynamicTextures.find(nameStr);
   if (pair != dynamicTextures.end()) {
+    auto orderIt = dynamicTextureOrderMap.find(nameStr);
+    if (orderIt != dynamicTextureOrderMap.end()) {
+      dynamicTextureOrder.splice(dynamicTextureOrder.begin(),
+                                 dynamicTextureOrder,
+                                 orderIt->second);
+    }
     return pair->second.get();
   } else {
     THROW_RUNTIME_ERROR("[sdl2w] ERROR Cannot get DynamicTexture '" + nameStr +
@@ -250,10 +258,22 @@ Store::getFont(std::string_view name, const int sz, const bool isOutline) {
   auto pair = fonts.find(key);
   if (pair != fonts.end()) {
     return pair->second.get();
-  } else {
-    THROW_RUNTIME_ERROR("[sdl2w] ERROR Cannot get Font '" + key +
-                        "' because it has not been created.");
   }
+  auto pathIt = fontPaths.find(innerName);
+  if (pathIt != fontPaths.end()) {
+    TTF_Font* loaded = TTF_OpenFont(pathIt->second.c_str(), sz);
+    if (!loaded) {
+      THROW_RUNTIME_ERROR("[sdl2w] ERROR Failed to lazy-load Font '" + key +
+                          "': reason= " + std::string(SDL_GetError()));
+    }
+    if (isOutline) {
+      TTF_SetFontOutline(loaded, 1);
+    }
+    fonts[key] = std::unique_ptr<TTF_Font, SDL_Deleter>(loaded);
+    return loaded;
+  }
+  THROW_RUNTIME_ERROR("[sdl2w] ERROR Cannot get Font '" + key +
+                      "' because it has not been created.");
 }
 
 Mix_Chunk* Store::getSound(std::string_view name) {
@@ -322,10 +342,13 @@ void Store::logAllAnimationDefinitions() {
 void Store::clear() {
   textures.clear();
   dynamicTextures.clear();
+  dynamicTextureOrder.clear();
+  dynamicTextureOrderMap.clear();
   sprites.clear();
   anims.clear();
   sounds.clear();
   musics.clear();
   fonts.clear();
+  fontPaths.clear();
 }
 } // namespace sdl2w
