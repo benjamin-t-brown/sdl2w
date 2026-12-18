@@ -213,7 +213,7 @@ Window::Window(Store& store, const Window2Params& params)
 #ifndef __vita__
   windowSizedIntermediate = params.windowSizedIntermediate;
   if (windowSizedIntermediate) {
-    SDL_GetWindowSize(sdlWindow, &interW, &interH);
+    SDL_GetRendererOutputSize(sdlRenderer, &interW, &interH);
   } else {
     SDL_RenderSetLogicalSize(sdlRenderer, params.renderW, params.renderH);
   }
@@ -381,12 +381,19 @@ void Window::renderLoop() {
     // empty event queue
 #ifndef __vita__
     if (windowSizedIntermediate && e.type == SDL_WINDOWEVENT &&
-        e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+        e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED &&
+        e.window.windowID == SDL_GetWindowID(sdlWindow)) {
       SDL_GetWindowSize(sdlWindow, &windowWidth, &windowHeight);
-      if (windowWidth > 0 && windowHeight > 0) {
-        draw.resizeIntermediate(windowWidth, windowHeight);
-        renderWidth = windowWidth;
-        renderHeight = windowHeight;
+      // Unbind the intermediate so the output size is the back buffer's.
+      SDL_SetRenderTarget(sdlRenderer, nullptr);
+      int outW = 0, outH = 0;
+      SDL_GetRendererOutputSize(sdlRenderer, &outW, &outH);
+      if (outW > 0 && outH > 0 && (outW != renderWidth || outH != renderHeight)) {
+        draw.resizeIntermediate(outW, outH);
+        renderWidth = outW;
+        renderHeight = outH;
+      } else if (draw.getIntermediate() != nullptr) {
+        SDL_SetRenderTarget(sdlRenderer, draw.getIntermediate());
       }
     }
 #endif
@@ -401,6 +408,13 @@ void Window::renderLoop() {
 #else
     if (e.type == SDL_QUIT) {
       isLooping = false;
+      break;
+    }
+#endif
+#ifdef __vita__
+    else if (e.type == SDL_WINDOWEVENT &&
+             (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
+              e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)) {
       break;
     }
 #endif
