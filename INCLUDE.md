@@ -94,3 +94,14 @@ See [src/modules/MODULES.md](src/modules/MODULES.md) and the dual-mode
 headers and again through `import sdl2w`. This catches public API drift while
 exercising logging, localization, animation/store ownership, asset validation,
 events, the one-window lifecycle, lazy fonts, and both text-cache paths.
+
+## Window options and Vita
+
+`Window2Params` carries the same fields in both forms: `vsync`, `resizable`,
+`borderless`, `fullscreen`, `maxDeltaTime`, `controllerAsKeys`,
+`windowSizedIntermediate` and `useIntermediate` (see the README section
+"Window options"). Add new fields only after existing ones so designated
+initializers in consumers keep compiling. `Window::getSdlWindow()`,
+`Draw::resizeIntermediate()`, `Draw::setUseIntermediate()` and
+`Draw::setBezelTexture()` are available in both forms. The PS Vita target
+(`make vita`) ships classic headers only.

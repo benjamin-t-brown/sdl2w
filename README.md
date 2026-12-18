@@ -23,6 +23,7 @@ This is an opinionated C++23 library which wraps SDL2 functionality and includes
   - Mouse events
   - Keyboard events
   - Opt-in game-controller events and state queries
+  - Optional controller-to-key translation (`controllerAsKeys`, on by default)
   - System mouse cursors, PNG color cursors, and cursor visibility
 - Logging
   - Log Levels
@@ -61,6 +62,12 @@ The native module toolchain currently targets GCC 15. Supported platforms:
   - Mac x86_64
   - Linux x86_64
 - em++ (Emscripten / Clang C++20 modules) — wasm
+- PS Vita (classic headers only, `make vita`, needs `VITASDK`). Vita-specific
+  code is compiled out everywhere else (`#ifdef __vita__`): a fixed 960x544
+  window, `app0:` asset paths (`resolvePath()`), the `ux0:data` log location,
+  a letterboxed intermediate with an optional bezel texture
+  (`Draw::setBezelTexture()`), and a joystick fallback when no game-controller
+  mapping exists. The Vita target is not part of the module build.
 
 To build native:
 
@@ -77,7 +84,11 @@ cd src
 make wasm
 ```
 
-Override the SDK path with `EMSDK=/path/to/emsdk`.
+Override the SDK path with `EMSDK=/path/to/emsdk`. `make wasm` builds the
+classic wasm archive into `build/obj-wasm`/`build/lib-wasm` and cleans bmin's
+shared output afterwards, so a later `make native` rebuilds the native archives.
+The native classic archive stays at `build/lib/libsdl2w.a` for consumers that
+stage it in place.
 
 The build command outputs a folder `sdl2w` in the repo which contains
 ```
@@ -305,7 +316,11 @@ lib/sdl2w/
 
 ## Window options (`Window2Params`)
 
-All options are backward compatible; the defaults reproduce the previous behaviour.
+All options exist identically in the classic headers (`Window.h`) and the
+`sdl2w.window` module, and the defaults reproduce the previous behaviour.
+
+- `vsync` (default `true`), `borderless`, `fullscreen` and `maxDeltaTime` (ms,
+  default `100`).
 
 - `controllerAsKeys` (default `true`): translate controller buttons, the left stick (and the Vita joystick fallback) into synthesized key events. Set to `false` to receive controller input only as raw SDL events through `Events::setEventHandler`.
 - `resizable` (default `false`): create the window with `SDL_WINDOW_RESIZABLE` (ignored on Vita).
@@ -314,6 +329,10 @@ All options are backward compatible; the defaults reproduce the previous behavio
 
 `Window::getSdlWindow()` returns the underlying `SDL_Window*`.
 
-`Window::renderLoop` handles every queued event each frame, including focus changes; only `SDL_QUIT` stops processing. On Vita the previous behaviour is kept (a focus change ends that frame's event processing).
+`Window::renderLoop` handles every queued event each frame, including focus changes and `SDL_QUIT` (which only clears the loop flag). On Vita a window focus change ends that frame's event processing.
+
+Game-controller handling has two independent layers. `Events::enableControllers()` reports raw controller events and state through the `Events` callbacks. `controllerAsKeys` additionally synthesizes key events (A=Space, B/L=LShift, X/R=Z, Y/D-pad down=Down, D-pad=arrows, Back=RCtrl, Start=Return, left stick=arrows) and opens the first game controller; `Window::init()` initializes `SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER`.
+
+`Draw::setUseIntermediate()` is the draw-level switch behind `useIntermediate`, and `Draw::resizeIntermediate(w, h)` recreates the intermediate transactionally (it returns `false` and keeps the old texture on failure). `Draw::setBezelTexture()` is used only by the Vita presentation path. Asset, font, sound, music and translation paths go through `resolvePath()` (`app0:` prefix on Vita, `ASSETS_PREFIX` elsewhere). `Logger::setLogToFile(enabled, path = "")` uses `output.log` (`ux0:data/sdl2w_output.log` on Vita) when the path is empty.
 
 If the window-sized intermediate cannot be recreated after a resize, the previous intermediate and size are kept and the next size event retries.
