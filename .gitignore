@@ -16,3 +16,8 @@ localFile.txt
 src/build
 .source_ok
 dist
+
+# cpp-modules experiment leftovers
+/bmin/
+/src/bmin/
+/src/modules/

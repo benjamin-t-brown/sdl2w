@@ -177,3 +177,18 @@ em++ -std=c++23 -Oz -I/path/to/sdl2w/include main.cpp \
   --preload-file assets \
   -o game.js
 ```
+
+## Window options (`Window2Params`)
+
+All options are backward compatible; the defaults reproduce the previous behaviour.
+
+- `controllerAsKeys` (default `true`): translate controller buttons, the left stick (and the Vita joystick fallback) into synthesized key events. Set to `false` to receive controller input only as raw SDL events through `Events::setEventHandler`.
+- `resizable` (default `false`): create the window with `SDL_WINDOW_RESIZABLE` (ignored on Vita).
+- `windowSizedIntermediate` (default `false`): do not use a logical size; the intermediate texture follows the window's output size and is recreated on `SDL_WINDOWEVENT_SIZE_CHANGED`. `Window::getRenderDims()` and `Draw::getRenderSize()` report the current size (ignored on Vita).
+- `useIntermediate` (default `true`): when `false` no intermediate texture is created, so the host draws to the back buffer; `renderLoop` still presents each frame (ignored on Vita).
+
+`Window::getSdlWindow()` returns the underlying `SDL_Window*`.
+
+`Window::renderLoop` handles every queued event each frame, including focus changes; only `SDL_QUIT` stops processing. On Vita the previous behaviour is kept (a focus change ends that frame's event processing).
+
+If the window-sized intermediate cannot be recreated after a resize, the previous intermediate and size are kept and the next size event retries.
