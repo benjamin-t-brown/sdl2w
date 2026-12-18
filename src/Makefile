@@ -85,8 +85,16 @@ else
   endif
 endif
 
-OBJ_OUTPUT_DIR = $(BASE_BUILD_DIR)/obj/$(TARGET)
-LIB_OUTPUT_DIR = $(BASE_BUILD_DIR)/lib/$(TARGET)
+# The native layout (build/obj, build/lib/libsdl2w.a) is consumed in place by
+# pinned classic-header consumers; other targets get their own directories so
+# objects are never shared between toolchains.
+ifeq ($(TARGET),native)
+  TARGET_DIR_SUFFIX =
+else
+  TARGET_DIR_SUFFIX = -$(TARGET)
+endif
+OBJ_OUTPUT_DIR = $(BASE_BUILD_DIR)/obj$(TARGET_DIR_SUFFIX)
+LIB_OUTPUT_DIR = $(BASE_BUILD_DIR)/lib$(TARGET_DIR_SUFFIX)
 TOOLS_OUTPUT_DIR = $(BASE_BUILD_DIR)/tools
 OBJECTS = $(patsubst %.cpp,$(OBJ_OUTPUT_DIR)/%.o,$(CODE))
 DEPENDS = $(patsubst %.cpp,$(OBJ_OUTPUT_DIR)/%.d,$(CODE))
@@ -136,17 +144,23 @@ native:
 # The classic wasm API remains available through TARGET=wasm. The existing
 # named-module wasm bundle is also produced from the same checked-out sources.
 wasm: $(DEPS_BMIN_STAMP)
-	@$(MAKE) $(BASE_BUILD_DIR)/lib/wasm/libsdl2w.a TARGET=wasm
+	@$(MAKE) $(BASE_BUILD_DIR)/lib-wasm/libsdl2w.a TARGET=wasm
 	@$(MAKE) -C modules lib TARGET=wasm
 	@$(MAKE) -C $(BMIN_SRC) clean
 	@$(MAKE) -C $(BMIN_SRC) all TARGET=wasm
 	@mkdir -p $(INSTALL_DIR)/lib/wasm
-	@cp -f $(BASE_BUILD_DIR)/lib/wasm/libsdl2w.a $(INSTALL_DIR)/lib/wasm/
+	@cp -f $(BASE_BUILD_DIR)/lib-wasm/libsdl2w.a $(INSTALL_DIR)/lib/wasm/
 	@cp -f $(BMIN_BUILT_HEADER_LIB) $(INSTALL_DIR)/lib/wasm/libbmin.a
 	@cp -f modules/build-wasm/libsdl2w_modules.a $(INSTALL_DIR)/lib/wasm/
 	@cp -f modules/build-wasm/libbmin_modules.a $(INSTALL_DIR)/lib/wasm/
-	@$(MAKE) install-headers TARGET=wasm
+	@mkdir -p $(INSTALL_DIR)/include/bmin
+	@cp -f $(HEADER_SRC_DIR)/*.h $(INSTALL_DIR)/include/
+	@cp -R $(DEPS_BMIN_DIR)/internal $(INSTALL_DIR)/include/bmin/
+	@cp -f $(DEPS_BMIN_DIR)/*.h $(INSTALL_DIR)/include/bmin/
 	@$(MAKE) -C modules install-files
+	@# The wasm bmin build reused the native bmin output paths; drop them so the
+	@# next native build rebuilds (and re-stages) native bmin archives.
+	@$(MAKE) -C $(BMIN_SRC) clean
 	@echo "Created classic and module wasm archives at $(INSTALL_DIR)/lib/wasm"
 
 # Vita support is classic-header only; it is carried from main and is not built on Windows.

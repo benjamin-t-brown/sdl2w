@@ -264,6 +264,68 @@ void testWindowAndText() {
   check(!sdl2w::Window::isInit(), "window subsystem shuts down cleanly");
 }
 
+void testWindowOptions() {
+  sdl2w::Window::init();
+  {
+    sdl2w::Store store;
+    {
+      sdl2w::Window window(store,
+                           {.mode = sdl2w::CPU,
+                            .title = "sdl2w option tests",
+                            .w = 160,
+                            .h = 120,
+                            .x = 0,
+                            .y = 0,
+                            .renderW = 80,
+                            .renderH = 60,
+                            .vsync = false,
+                            .resizable = true,
+                            .controllerAsKeys = false,
+                            .windowSizedIntermediate = true});
+      check(window.getSdlWindow() != nullptr,
+            "getSdlWindow exposes the SDL window");
+      const auto initial = window.getRenderDims();
+      check(initial.first > 0 && initial.second > 0,
+            "window-sized mode reports the renderer output size");
+      auto& draw = window.getDraw();
+      check(draw.getIntermediate() != nullptr,
+            "window-sized mode keeps an intermediate texture");
+      check(draw.resizeIntermediate(200, 150),
+            "resizeIntermediate succeeds for a valid size");
+      check(draw.getRenderSize() == std::make_pair(200, 150),
+            "resizeIntermediate updates the render size");
+      check(!draw.resizeIntermediate(0, 0) &&
+                draw.getRenderSize() == std::make_pair(200, 150) &&
+                draw.getIntermediate() != nullptr,
+            "a failed resize keeps the previous intermediate and size");
+    }
+    {
+      sdl2w::Window window(store,
+                           {.mode = sdl2w::CPU,
+                            .title = "sdl2w no intermediate",
+                            .w = 160,
+                            .h = 120,
+                            .x = 0,
+                            .y = 0,
+                            .renderW = 80,
+                            .renderH = 60,
+                            .vsync = false,
+                            .useIntermediate = false});
+      auto& draw = window.getDraw();
+      check(draw.getIntermediate() == nullptr,
+            "useIntermediate=false creates no intermediate texture");
+      draw.drawRect(0, 0, 8, 8, {255, 0, 0, 255});
+      draw.renderIntermediate();
+      check(draw.resizeIntermediate(40, 30) &&
+                draw.getRenderSize() == std::make_pair(40, 30),
+            "resizeIntermediate only records the size without an intermediate");
+    }
+  }
+  sdl2w::Window::unInit();
+  check(sdl2w::resolvePath("assets/x.png") == "assets/x.png",
+        "resolvePath leaves relative paths alone off Vita");
+}
+
 } // namespace
 
 int main() {
@@ -273,6 +335,7 @@ int main() {
   testEvents();
   testAssetValidation();
   testWindowAndText();
+  testWindowOptions();
   if (failures != 0) {
     std::cerr << failures << " test(s) failed\n";
     return 1;
