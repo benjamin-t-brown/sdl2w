@@ -103,6 +103,9 @@ class Draw {
 
   SDL_Renderer* sdlRenderer = nullptr;
   SDL_Texture* intermediate = nullptr;
+  SDL_Texture* bezelTexture = nullptr;
+  Uint32 intermediateFormat = 0;
+  bool useIntermediate = true;
 
   SDL_Color backgroundColor = {0, 0, 0, 255};
   double renderRotationAngle = 0.0;
@@ -136,12 +139,19 @@ public:
                       int renderWidth,
                       int renderHeight,
                       Uint32 format);
+  // Must be called before setSdlRenderer. When false, no intermediate is
+  // created and drawing goes to the back buffer.
+  void setUseIntermediate(bool use) { useIntermediate = use; }
+  // Recreate the intermediate texture at a new size (window-sized mode).
+  // Returns false (keeping the current intermediate and size) on failure.
+  bool resizeIntermediate(int renderWidth, int renderHeight);
   SDL_Renderer* getSdlRenderer() { return sdlRenderer; }
   SDL_Texture* getIntermediate() { return intermediate; }
   std::pair<int, int> getRenderSize() const {
     return {renderWidth, renderHeight};
   }
   void setRenderRotationAngle(double angle) { renderRotationAngle = angle; }
+  void setBezelTexture(SDL_Texture* tex) { bezelTexture = tex; }
   void setGlobalAlpha(int alpha) {
     globalAlpha = alpha < 0 ? 0 : (alpha > 255 ? 255 : alpha);
   }

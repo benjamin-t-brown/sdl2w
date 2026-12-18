@@ -33,8 +33,7 @@ void L10n::init(std::initializer_list<std::string_view> langs) {
     const bmin::String path =
         bmin::String("assets/translation.") + lang + ".txt";
     locStrings[lang] = bmin::Map<size_t, bmin::String>();
-    const bmin::String fullPath =
-        bmin::String(ASSETS_PREFIX.data(), ASSETS_PREFIX.size()) + path;
+    const bmin::String fullPath = resolvePath(path.sliceView());
     LOG(DEBUG) << "[sdl2w] Loading translation file " << fullPath
                << Logger::endl;
     std::ifstream file(fullPath.cStr(), std::ios::binary);

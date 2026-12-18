@@ -61,10 +61,23 @@ struct Window2Params {
   int renderW;
   int renderH;
   bool vsync = true;
+  // Create the window with SDL_WINDOW_RESIZABLE (ignored on Vita).
   bool resizable = false;
   bool borderless = false;
   bool fullscreen = false;
   double maxDeltaTime = 100.0;
+  // Translate controller buttons / left stick (and the Vita joystick fallback)
+  // into synthesized key events. Raw events are always forwarded to the event
+  // handler regardless.
+  bool controllerAsKeys = true;
+  // Make the intermediate texture track the window's output size (no logical
+  // size scaling) and recreate it on SDL_WINDOWEVENT_SIZE_CHANGED. Ignored on
+  // Vita.
+  bool windowSizedIntermediate = false;
+  // When false no intermediate texture is created: the host draws straight
+  // to the back buffer, and Draw::renderIntermediate only presents. Ignored on
+  // Vita.
+  bool useIntermediate = true;
 };
 
 struct ExternalEvent {
@@ -106,6 +119,8 @@ class Window {
   bmin::UniquePtr<SDL_Cursor, SDL_Deleter> colorCursor;
   SystemCursor currentSystemCursor = SystemCursor::Arrow;
   bool colorCursorActive = false;
+  bool controllerAsKeys = true;
+  bool windowSizedIntermediate = false;
 
   static bool _isInit;
   static bool _audioInitialized;
@@ -128,6 +143,7 @@ public:
   Window(Window&&) = delete;
   Window& operator=(Window&&) = delete;
 
+  SDL_Window* getSdlWindow() const { return sdlWindow; }
   Draw& getDraw() { return draw; }
   Store& getStore() { return store; }
   Events& getEvents() { return events; }

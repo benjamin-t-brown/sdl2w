@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bmin/String.h"
 #include <string_view>
 
 struct SDL_Window;
@@ -28,6 +29,19 @@ namespace sdl2w {
 const std::string_view FAIL_ERROR_TEXT{"sdl2w fail"};
 const std::string_view INDEXDB_PREFIX{"sdl2wdata"};
 const std::string_view ASSETS_PREFIX{""};
+
+// Resolves an asset path against the platform asset root (app0: on Vita).
+inline bmin::String resolvePath(std::string_view path) {
+#ifdef __vita__
+  if (path.find(':') != std::string_view::npos) {
+    return bmin::String(path.data(), path.size());
+  }
+  return bmin::String("app0:") + bmin::String(path.data(), path.size());
+#else
+  return bmin::String(ASSETS_PREFIX.data(), ASSETS_PREFIX.size()) +
+         bmin::String(path.data(), path.size());
+#endif
+}
 
 enum TextSize {
   TEXT_SIZE_10 = 10,

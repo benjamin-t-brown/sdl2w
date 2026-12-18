@@ -53,6 +53,7 @@ SDL2W_DEPS_sdl2w := $(SDL2W_COMPONENT_MODULES)
 
 SDL2W_BMIN_DEPS_sdl2w.logger := \
 	bmin.string bmin.stringstream bmin.string_interop
+SDL2W_BMIN_DEPS_sdl2w.defines := bmin.string
 SDL2W_BMIN_DEPS_sdl2w.types := bmin.string
 SDL2W_BMIN_DEPS_sdl2w.events := bmin.containers bmin.string_interop
 SDL2W_BMIN_DEPS_sdl2w.animation := bmin.containers bmin.string_interop

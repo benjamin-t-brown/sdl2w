@@ -5,6 +5,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#if defined(__vita__)
+#include <psp2/io/stat.h>
+#endif
 #if defined(__EMSCRIPTEN__)
 #include <cstdlib>
 #include <emscripten/emscripten.h>
@@ -112,16 +115,26 @@ Logger::~Logger() {
   }
 }
 
-void Logger::setLogToFile(bool logToFileA) {
-  setLogToFile(logToFileA, "output.log");
-}
-
-void Logger::setLogToFile(bool logToFileA, std::string_view path) {
+void Logger::setLogToFile(bool logToFileA, std::string_view logPath) {
   if (Logger::logFile.is_open()) {
     Logger::logFile.close();
   }
   if (logToFileA) {
-    const bmin::String pathStr(path.data(), path.size());
+    bmin::String pathStr(logPath.data(), logPath.size());
+    if (pathStr.empty()) {
+#ifdef __vita__
+      pathStr = "ux0:data/sdl2w_output.log";
+#else
+      pathStr = "output.log";
+#endif
+    }
+#ifdef __vita__
+    const size_t slashPos = pathStr.sliceView().rfind('/');
+    if (slashPos != std::string_view::npos) {
+      const bmin::String dir = pathStr.slice(0, static_cast<ptrdiff_t>(slashPos));
+      sceIoMkdir(dir.cStr(), 0777);
+    }
+#endif
     Logger::logFile.open(pathStr.cStr(), std::ios::out | std::ios::trunc);
     Logger::logToFile = Logger::logFile.is_open();
     return;

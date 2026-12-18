@@ -56,6 +56,180 @@ SDL_SystemCursor toSdlSystemCursor(SystemCursor cursor) {
   THROW_RUNTIME_ERROR("[sdl2w] Invalid system cursor");
 }
 
+
+static constexpr int GAMEPAD_DEAD_ZONE = 8000;
+static SDL_GameController* activeController = nullptr;
+static int padDeadZoneX = 0;
+static int padDeadZoneY = 0;
+
+static int controllerButtonToKey(Uint8 btn) {
+  switch (btn) {
+  case SDL_CONTROLLER_BUTTON_A:
+    return SDLK_SPACE;
+  case SDL_CONTROLLER_BUTTON_B:
+  case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+    return SDLK_LSHIFT;
+  case SDL_CONTROLLER_BUTTON_X:
+  case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+    return SDLK_z;
+  case SDL_CONTROLLER_BUTTON_Y:
+    return SDLK_DOWN;
+  case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+    return SDLK_LEFT;
+  case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+    return SDLK_RIGHT;
+  case SDL_CONTROLLER_BUTTON_DPAD_UP:
+    return SDLK_UP;
+  case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+    return SDLK_DOWN;
+  case SDL_CONTROLLER_BUTTON_BACK:
+    return SDLK_RCTRL;
+  case SDL_CONTROLLER_BUTTON_START:
+    return SDLK_RETURN;
+  default:
+    return 0;
+  }
+}
+
+static void handlePadAxis(Events& events, int axis, int value) {
+  if (axis == 0) {
+    if (value < -GAMEPAD_DEAD_ZONE) {
+      if (padDeadZoneX != -1) {
+        if (events.isKeyPressed("Right")) {
+          events.keyup(SDLK_RIGHT);
+        }
+        events.keydown(SDLK_LEFT);
+        padDeadZoneX = -1;
+      }
+    } else if (value > GAMEPAD_DEAD_ZONE) {
+      if (padDeadZoneX != 1) {
+        if (events.isKeyPressed("Left")) {
+          events.keyup(SDLK_LEFT);
+        }
+        events.keydown(SDLK_RIGHT);
+        padDeadZoneX = 1;
+      }
+    } else if (padDeadZoneX != 0) {
+      if (events.isKeyPressed("Left")) {
+        events.keyup(SDLK_LEFT);
+      }
+      if (events.isKeyPressed("Right")) {
+        events.keyup(SDLK_RIGHT);
+      }
+      padDeadZoneX = 0;
+    }
+  } else if (axis == 1) {
+    if (value < -GAMEPAD_DEAD_ZONE) {
+      if (padDeadZoneY != -1) {
+        if (events.isKeyPressed("Down")) {
+          events.keyup(SDLK_DOWN);
+        }
+        events.keydown(SDLK_UP);
+        padDeadZoneY = -1;
+      }
+    } else if (value > GAMEPAD_DEAD_ZONE) {
+      if (padDeadZoneY != 1) {
+        if (events.isKeyPressed("Up")) {
+          events.keyup(SDLK_UP);
+        }
+        events.keydown(SDLK_DOWN);
+        padDeadZoneY = 1;
+      }
+    } else if (padDeadZoneY != 0) {
+      if (events.isKeyPressed("Up")) {
+        events.keyup(SDLK_UP);
+      }
+      if (events.isKeyPressed("Down")) {
+        events.keyup(SDLK_DOWN);
+      }
+      padDeadZoneY = 0;
+    }
+  }
+}
+
+#ifdef __vita__
+static constexpr int VITA_BTN_TRIANGLE = 0;
+static constexpr int VITA_BTN_CIRCLE = 1;
+static constexpr int VITA_BTN_CROSS = 2;
+static constexpr int VITA_BTN_SQUARE = 3;
+static constexpr int VITA_BTN_L = 4;
+static constexpr int VITA_BTN_R = 5;
+static constexpr int VITA_BTN_DOWN = 6;
+static constexpr int VITA_BTN_LEFT = 7;
+static constexpr int VITA_BTN_UP = 8;
+static constexpr int VITA_BTN_RIGHT = 9;
+static constexpr int VITA_BTN_SELECT = 10;
+static constexpr int VITA_BTN_START = 11;
+
+static int vitaButtonToKey(int btn) {
+  switch (btn) {
+  case VITA_BTN_CROSS:
+    return SDLK_SPACE;
+  case VITA_BTN_CIRCLE:
+  case VITA_BTN_L:
+    return SDLK_LSHIFT;
+  case VITA_BTN_SQUARE:
+  case VITA_BTN_R:
+    return SDLK_z;
+  case VITA_BTN_TRIANGLE:
+    return SDLK_DOWN;
+  case VITA_BTN_LEFT:
+    return SDLK_LEFT;
+  case VITA_BTN_RIGHT:
+    return SDLK_RIGHT;
+  case VITA_BTN_UP:
+    return SDLK_UP;
+  case VITA_BTN_DOWN:
+    return SDLK_DOWN;
+  case VITA_BTN_SELECT:
+    return SDLK_RCTRL;
+  case VITA_BTN_START:
+    return SDLK_RETURN;
+  default:
+    return 0;
+  }
+}
+#endif
+
+// Synthesizes key events from controller input (plus the Vita joystick
+// fallback when no game controller mapping exists). Raw events are still
+// forwarded to the event handler by the caller.
+static void handleControllerAsKeys(Events& events, const SDL_Event& e) {
+  if (e.type == SDL_CONTROLLERBUTTONDOWN) {
+    const int k = controllerButtonToKey(e.cbutton.button);
+    if (k > 0) {
+      events.keydown(k);
+    }
+  } else if (e.type == SDL_CONTROLLERBUTTONUP) {
+    const int k = controllerButtonToKey(e.cbutton.button);
+    if (k > 0) {
+      events.keyup(k);
+    }
+  } else if (e.type == SDL_CONTROLLERAXISMOTION) {
+    if (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX) {
+      handlePadAxis(events, 0, e.caxis.value);
+    } else if (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY) {
+      handlePadAxis(events, 1, e.caxis.value);
+    }
+  }
+#ifdef __vita__
+  else if (activeController == nullptr && e.type == SDL_JOYBUTTONDOWN) {
+    const int k = vitaButtonToKey(e.jbutton.button);
+    if (k > 0) {
+      events.keydown(k);
+    }
+  } else if (activeController == nullptr && e.type == SDL_JOYBUTTONUP) {
+    const int k = vitaButtonToKey(e.jbutton.button);
+    if (k > 0) {
+      events.keyup(k);
+    }
+  } else if (activeController == nullptr && e.type == SDL_JOYAXISMOTION &&
+             e.jaxis.which == 0) {
+    handlePadAxis(events, e.jaxis.axis, e.jaxis.value);
+  }
+#endif
+}
+
 } // namespace
 
 bool Window::_soundEnabled = true;
@@ -85,6 +259,14 @@ Window::Window(Store& store, const Window2Params& params)
              << " " << params.w << " " << params.h << Logger::endl;
 
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+#ifdef __vita__
+  sdlWindow = SDL_CreateWindow(params.title.cStr(),
+                               SDL_WINDOWPOS_UNDEFINED,
+                               SDL_WINDOWPOS_UNDEFINED,
+                               960,
+                               544,
+                               SDL_WINDOW_SHOWN);
+#else
   Uint32 windowFlags = SDL_WINDOW_SHOWN;
   if (params.resizable)
     windowFlags |= SDL_WINDOW_RESIZABLE;
@@ -94,10 +276,24 @@ Window::Window(Store& store, const Window2Params& params)
     windowFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
   sdlWindow = SDL_CreateWindow(
       params.title.cStr(), params.x, params.y, params.w, params.h, windowFlags);
+#endif
   if (sdlWindow == nullptr) {
     THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Could not create window: ") +
                         SDL_GetError());
   }
+  controllerAsKeys = params.controllerAsKeys;
+  if (SDL_NumJoysticks() > 0) {
+    if (SDL_IsGameController(0)) {
+      activeController = SDL_GameControllerOpen(0);
+    }
+#ifdef __vita__
+    if (activeController == nullptr) {
+      SDL_JoystickOpen(0);
+    }
+#endif
+  }
+  padDeadZoneX = 0;
+  padDeadZoneY = 0;
   Uint32 rendererFlags = params.vsync ? SDL_RENDERER_PRESENTVSYNC : 0;
   rendererFlags |= (params.mode == DrawMode::GPU) ? SDL_RENDERER_ACCELERATED
                                                   : SDL_RENDERER_SOFTWARE;
@@ -108,6 +304,23 @@ Window::Window(Store& store, const Window2Params& params)
     THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Could not create renderer: ") +
                         SDL_GetError());
   }
+  int interW = params.renderW;
+  int interH = params.renderH;
+#ifndef __vita__
+  windowSizedIntermediate = params.windowSizedIntermediate;
+  if (windowSizedIntermediate) {
+    SDL_GetRendererOutputSize(sdlRenderer, &interW, &interH);
+  } else if (SDL_RenderSetLogicalSize(
+                 sdlRenderer, params.renderW, params.renderH) != 0) {
+    SDL_DestroyRenderer(sdlRenderer);
+    SDL_DestroyWindow(sdlWindow);
+    sdlRenderer = nullptr;
+    sdlWindow = nullptr;
+    THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Could not set logical size: ") +
+                        SDL_GetError());
+  }
+  draw.setUseIntermediate(params.useIntermediate);
+#else
   if (SDL_RenderSetLogicalSize(sdlRenderer, params.renderW, params.renderH) !=
       0) {
     SDL_DestroyRenderer(sdlRenderer);
@@ -117,9 +330,10 @@ Window::Window(Store& store, const Window2Params& params)
     THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Could not set logical size: ") +
                         SDL_GetError());
   }
+#endif
   Uint32 format = SDL_GetWindowPixelFormat(sdlWindow);
   try {
-    draw.setSdlRenderer(sdlRenderer, params.renderW, params.renderH, format);
+    draw.setSdlRenderer(sdlRenderer, interW, interH, format);
   } catch (...) {
     SDL_DestroyRenderer(sdlRenderer);
     SDL_DestroyWindow(sdlWindow);
@@ -132,8 +346,8 @@ Window::Window(Store& store, const Window2Params& params)
 
   windowWidth = params.w;
   windowHeight = params.h;
-  renderWidth = params.renderW;
-  renderHeight = params.renderH;
+  renderWidth = interW;
+  renderHeight = interH;
   maxDeltaTime = params.maxDeltaTime > 0.0 ? params.maxDeltaTime : 100.0;
 
   AssetLoader::initFs();
@@ -154,6 +368,10 @@ Window::~Window() {
   SDL_Cursor* defaultCursor = SDL_GetDefaultCursor();
   if (defaultCursor != nullptr) {
     SDL_SetCursor(defaultCursor);
+  }
+  if (activeController != nullptr) {
+    SDL_GameControllerClose(activeController);
+    activeController = nullptr;
   }
   for (int i = 0; i < kSystemCursorCount; ++i) {
     systemCursors[i].reset();
@@ -256,6 +474,7 @@ void Window::init(int audioChannels) {
   LOG(DEBUG) << "[sdl2w] Init SDL" << Logger::endl;
 
   if (SDL_Init(SDL_INIT_TIMER | SDL_INIT_AUDIO | SDL_INIT_VIDEO |
+               SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER |
                SDL_INIT_EVENTS) != 0) {
     THROW_RUNTIME_ERROR(bmin::String("[sdl2w] SDL could not initialize: ") +
                         SDL_GetError());
@@ -366,9 +585,48 @@ void Window::renderLoop() {
       windowHeight = e.window.data2;
     }
 #endif
+#ifndef __vita__
+    if (windowSizedIntermediate && e.type == SDL_WINDOWEVENT &&
+        e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED &&
+        e.window.windowID == SDL_GetWindowID(sdlWindow)) {
+      SDL_GetWindowSize(sdlWindow, &windowWidth, &windowHeight);
+      // Unbind the intermediate so the output size is the back buffer's.
+      SDL_SetRenderTarget(sdlRenderer, nullptr);
+      int outW = 0, outH = 0;
+      SDL_GetRendererOutputSize(sdlRenderer, &outW, &outH);
+      if (outW > 0 && outH > 0 &&
+          (outW != renderWidth || outH != renderHeight)) {
+        // Dimensions change only once the new intermediate exists; after a
+        // failure the old size stays recorded, so the next event retries.
+        if (draw.resizeIntermediate(outW, outH)) {
+          renderWidth = outW;
+          renderHeight = outH;
+        }
+      } else if (draw.getIntermediate() != nullptr) {
+        SDL_SetRenderTarget(sdlRenderer, draw.getIntermediate());
+      }
+    }
+#else
+    // Vita focus changes end the frame's event processing; every other
+    // queued event is processed each frame.
+    if (e.type == SDL_WINDOWEVENT &&
+        (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
+         e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)) {
+      break;
+    }
+#endif
     if (!_inputEnabled) {
       events.handleEvent(e);
       continue;
+    }
+    if (controllerAsKeys) {
+      handleControllerAsKeys(events, e);
+    }
+    if (e.type == SDL_CONTROLLERDEVICEADDED) {
+      if (activeController == nullptr &&
+          SDL_IsGameController(e.cdevice.which)) {
+        activeController = SDL_GameControllerOpen(e.cdevice.which);
+      }
     }
     if (e.type == SDL_KEYDOWN) {
       events.keydown(e.key.keysym.sym);

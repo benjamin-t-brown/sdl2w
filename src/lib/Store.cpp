@@ -95,6 +95,7 @@ void Store::storeTexture(std::string_view name, TexturePtr tex) {
     THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Texture already exists: '") +
                         nameStr + "'.");
   }
+  SDL_SetTextureBlendMode(tex.get(), SDL_BLENDMODE_BLEND);
   textures.insert(nameStr, std::move(tex));
 }
 
@@ -112,6 +113,7 @@ void Store::storeDynamicTexture(std::string_view name, TexturePtr tex) {
         bmin::String("[sdl2w] Dynamic texture already exists: '") + nameStr +
         "'.");
   }
+  SDL_SetTextureBlendMode(tex.get(), SDL_BLENDMODE_BLEND);
   dynamicTextures.insert(nameStr, std::move(tex));
 }
 
@@ -156,7 +158,7 @@ AnimationDefinition& Store::storeAnimationDefinition(std::string_view name,
 
 void Store::loadAndStoreFont(std::string_view name, std::string_view path) {
   const bmin::String nameStr = toKey(name);
-  const bmin::String pathStr(path.data(), path.size());
+  const bmin::String pathStr = resolvePath(path);
   if (fontPaths.contains(nameStr)) {
     THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Font already exists: '") +
                         nameStr + "'.");
@@ -201,7 +203,7 @@ void Store::storeSound(std::string_view name,
                        std::string_view path,
                        float volume) {
   const bmin::String nameStr = toKey(name);
-  const bmin::String pathStr(path.data(), path.size());
+  const bmin::String pathStr = resolvePath(path);
   if (sounds.contains(nameStr)) {
     THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Sound already exists: '") +
                         nameStr + "'.");
@@ -232,7 +234,7 @@ void Store::storeSound(std::string_view name,
 
 void Store::storeMusic(std::string_view name, std::string_view path) {
   const bmin::String nameStr = toKey(name);
-  const bmin::String pathStr(path.data(), path.size());
+  const bmin::String pathStr = resolvePath(path);
   if (musics.contains(nameStr)) {
     THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Music already exists: '") +
                         nameStr + "'.");

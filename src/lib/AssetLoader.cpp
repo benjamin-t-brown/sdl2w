@@ -33,7 +33,7 @@ bmin::String toKey(std::string_view sv) {
 }
 
 bmin::String assetsPath(std::string_view path) {
-  return bmin::String(ASSETS_PREFIX.data(), ASSETS_PREFIX.size()) + toKey(path);
+  return resolvePath(path);
 }
 
 bool readLine(std::istream& in, bmin::String& line) {
@@ -282,7 +282,7 @@ void AssetLoader::initFs() {
 }
 
 void AssetLoader::loadPicture(std::string_view name, std::string_view path) {
-  const bmin::String pathStr = toKey(path);
+  const bmin::String pathStr = resolvePath(path);
   SDL_Surface* loadedImage = IMG_Load(pathStr.cStr());
 
   if (loadedImage == nullptr) {

@@ -46,7 +46,7 @@ INSTALL_DIR = ../sdl2w
 EMCC_SDL_PORTS = \
 -s USE_SDL=2 \
 -s USE_SDL_IMAGE=2 \
--s USE_SDL_MIXER=2 \
+-s USE_SDL_MIXER=2 -s SDL2_MIXER_FORMATS='["ogg"]' \
 -s SDL2_IMAGE_FORMATS='["png"]' \
 -s USE_SDL_TTF=2 \
 -s USE_SDL_GFX=2
@@ -58,6 +58,13 @@ ifeq ($(TARGET),wasm)
   CLASSIC_LIBS = $(DEPS_BMIN_HEADER_LIB)
   CXX = em++
   AR = emar
+else ifeq ($(TARGET),vita)
+  VITASDK ?= /c/progs/vitasdk
+  CLASSIC_INCLUDES = -iquote . -I$(VITASDK)/arm-vita-eabi/include
+  CLASSIC_FLAGS = -Wall -Wno-psabi -std=c++23 -O2
+  CLASSIC_LIBS = $(DEPS_BMIN_HEADER_LIB)
+  CXX = $(VITASDK)/bin/arm-vita-eabi-g++
+  AR = $(VITASDK)/bin/arm-vita-eabi-ar
 else
   CLASSIC_INCLUDES = -iquote .
   CLASSIC_FLAGS = -Wall -std=c++23
@@ -78,15 +85,15 @@ else
   endif
 endif
 
-OBJ_OUTPUT_DIR = $(BASE_BUILD_DIR)/obj
-LIB_OUTPUT_DIR = $(BASE_BUILD_DIR)/lib
+OBJ_OUTPUT_DIR = $(BASE_BUILD_DIR)/obj/$(TARGET)
+LIB_OUTPUT_DIR = $(BASE_BUILD_DIR)/lib/$(TARGET)
 TOOLS_OUTPUT_DIR = $(BASE_BUILD_DIR)/tools
 OBJECTS = $(patsubst %.cpp,$(OBJ_OUTPUT_DIR)/%.o,$(CODE))
 DEPENDS = $(patsubst %.cpp,$(OBJ_OUTPUT_DIR)/%.d,$(CODE))
 LIB_SDL2W = $(LIB_OUTPUT_DIR)/libsdl2w.a
 HEADER_SRC_DIR = lib
 
-.PHONY: all native wasm test dist install-headers install-modules clean clean-deps \
+.PHONY: all native wasm vita files test dist install-headers install-modules clean clean-deps \
   bmin modules tools $(OBJ_OUTPUT_DIR) $(LIB_OUTPUT_DIR) $(TOOLS_OUTPUT_DIR)
 
 $(BMIN_REPO)/.git:
@@ -129,18 +136,25 @@ native:
 # The classic wasm API remains available through TARGET=wasm. The existing
 # named-module wasm bundle is also produced from the same checked-out sources.
 wasm: $(DEPS_BMIN_STAMP)
-	@$(MAKE) $(LIB_SDL2W) TARGET=wasm
+	@$(MAKE) $(BASE_BUILD_DIR)/lib/wasm/libsdl2w.a TARGET=wasm
 	@$(MAKE) -C modules lib TARGET=wasm
 	@$(MAKE) -C $(BMIN_SRC) clean
 	@$(MAKE) -C $(BMIN_SRC) all TARGET=wasm
 	@mkdir -p $(INSTALL_DIR)/lib/wasm
-	@cp -f $(LIB_SDL2W) $(INSTALL_DIR)/lib/wasm/
+	@cp -f $(BASE_BUILD_DIR)/lib/wasm/libsdl2w.a $(INSTALL_DIR)/lib/wasm/
 	@cp -f $(BMIN_BUILT_HEADER_LIB) $(INSTALL_DIR)/lib/wasm/libbmin.a
 	@cp -f modules/build-wasm/libsdl2w_modules.a $(INSTALL_DIR)/lib/wasm/
 	@cp -f modules/build-wasm/libbmin_modules.a $(INSTALL_DIR)/lib/wasm/
 	@$(MAKE) install-headers TARGET=wasm
 	@$(MAKE) -C modules install-files
 	@echo "Created classic and module wasm archives at $(INSTALL_DIR)/lib/wasm"
+
+# Vita support is classic-header only; it is carried from main and is not built on Windows.
+vita:
+	@$(MAKE) all TARGET=vita
+
+files:
+	@echo $(CODE)
 
 all: dist
 

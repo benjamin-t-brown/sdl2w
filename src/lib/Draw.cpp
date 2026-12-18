@@ -308,7 +308,6 @@ void Draw::drawTexture(SDL_Texture* tex, const RenderableParams& params) {
 void Draw::drawTexture(SDL_Texture* tex, const RenderableParamsEx& params) {
   if (tex == nullptr || sdlRenderer == nullptr)
     return;
-  SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
 
   auto [scaleLocal,
         angleDeg,
@@ -340,7 +339,6 @@ void Draw::drawTexture(SDL_Texture* tex, const RenderableParamsEx& params) {
   };
   const SDL_Rect clip = {clipX, clipY, clipW, clipH};
 
-  SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
   SDL_RenderCopyEx(sdlRenderer, tex, &clip, &pos, angleDeg, nullptr, flip);
 }
 
@@ -358,27 +356,74 @@ void Draw::setSdlRenderer(SDL_Renderer* r,
   renderWidth = renderWidthA;
   renderHeight = renderHeightA;
 
-  intermediate = SDL_CreateTexture(
-      sdlRenderer, format, SDL_TEXTUREACCESS_TARGET, renderWidth, renderHeight);
-  if (intermediate == nullptr && format != SDL_PIXELFORMAT_RGBA8888) {
+  intermediateFormat = format;
+  intermediate = nullptr;
+
+  if (useIntermediate) {
     intermediate = SDL_CreateTexture(sdlRenderer,
-                                     SDL_PIXELFORMAT_RGBA8888,
+                                     format,
                                      SDL_TEXTUREACCESS_TARGET,
                                      renderWidth,
                                      renderHeight);
+    if (intermediate == nullptr && format != SDL_PIXELFORMAT_RGBA8888) {
+      intermediateFormat = SDL_PIXELFORMAT_RGBA8888;
+      intermediate = SDL_CreateTexture(sdlRenderer,
+                                       intermediateFormat,
+                                       SDL_TEXTUREACCESS_TARGET,
+                                       renderWidth,
+                                       renderHeight);
+    }
+    if (intermediate == nullptr) {
+      THROW_RUNTIME_ERROR(
+          bmin::String("[sdl2w] Could not create render target: ") +
+          SDL_GetError());
+    }
+#ifndef __vita__
+    SDL_SetTextureBlendMode(intermediate, SDL_BLENDMODE_BLEND);
+#endif
   }
-  if (intermediate == nullptr) {
-    THROW_RUNTIME_ERROR(
-        bmin::String("[sdl2w] Could not create render target: ") +
-        SDL_GetError());
-  }
-  if (SDL_SetTextureBlendMode(intermediate, SDL_BLENDMODE_BLEND) != 0 ||
-      SDL_SetRenderTarget(sdlRenderer, intermediate) != 0) {
+
+  SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
+  if (SDL_SetRenderTarget(sdlRenderer, intermediate) != 0) {
     releaseRendererResources();
     THROW_RUNTIME_ERROR(
         bmin::String("[sdl2w] Could not configure render target: ") +
         SDL_GetError());
   }
+}
+
+bool Draw::resizeIntermediate(int w, int h) {
+  if (!useIntermediate || sdlRenderer == nullptr) {
+    renderWidth = w;
+    renderHeight = h;
+    return true;
+  }
+  // Build the replacement first: on failure keep drawing into the current
+  // intermediate at its current size, so a later size event can retry.
+  SDL_Texture* next = SDL_CreateTexture(
+      sdlRenderer, intermediateFormat, SDL_TEXTUREACCESS_TARGET, w, h);
+  if (next == nullptr) {
+    LOG_LINE(ERROR) << "[sdl2w] Could not resize intermediate to " << w << "x"
+                    << h << ": " << SDL_GetError()
+                    << Logger::endl;
+    SDL_SetRenderTarget(sdlRenderer, intermediate);
+    return false;
+  }
+  SDL_SetTextureBlendMode(next, SDL_BLENDMODE_BLEND);
+  if (SDL_SetRenderTarget(sdlRenderer, next) != 0) {
+    LOG_LINE(ERROR) << "[sdl2w] Could not bind resized intermediate: "
+                    << SDL_GetError() << Logger::endl;
+    SDL_DestroyTexture(next);
+    SDL_SetRenderTarget(sdlRenderer, intermediate);
+    return false;
+  }
+  if (intermediate != nullptr) {
+    SDL_DestroyTexture(intermediate);
+  }
+  intermediate = next;
+  renderWidth = w;
+  renderHeight = h;
+  return true;
 }
 
 void Draw::setBackgroundColor(const SDL_Color& color) {
@@ -624,6 +669,7 @@ void Draw::drawCircle(
 }
 
 void Draw::clearScreen() {
+  SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
   SDL_SetRenderTarget(sdlRenderer, intermediate);
   SDL_SetRenderDrawColor(sdlRenderer,
                          backgroundColor.r,
@@ -634,18 +680,38 @@ void Draw::clearScreen() {
 }
 
 void Draw::renderIntermediate() {
-  if (sdlRenderer == nullptr || intermediate == nullptr)
+  if (sdlRenderer == nullptr)
     return;
   SDL_SetRenderTarget(sdlRenderer, nullptr);
+#ifdef __vita__
+  SDL_SetRenderDrawColor(sdlRenderer, 0, 0, 0, 255);
   SDL_RenderClear(sdlRenderer);
+  const int scaledW = (544 * renderWidth) / renderHeight;
+  const SDL_Rect dstRect = {(960 - scaledW) / 2, 0, scaledW, 544};
   SDL_RenderCopyEx(sdlRenderer,
                    intermediate,
                    nullptr,
-                   nullptr,
+                   &dstRect,
                    renderRotationAngle,
                    nullptr,
                    SDL_FLIP_NONE);
+  if (bezelTexture != nullptr) {
+    SDL_RenderCopy(sdlRenderer, bezelTexture, nullptr, nullptr);
+  }
+#else
+  if (intermediate != nullptr) {
+    SDL_RenderClear(sdlRenderer);
+    SDL_RenderCopyEx(sdlRenderer,
+                     intermediate,
+                     nullptr,
+                     nullptr,
+                     renderRotationAngle,
+                     nullptr,
+                     SDL_FLIP_NONE);
+  }
+#endif
   SDL_RenderPresent(sdlRenderer);
+  SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
   SDL_SetRenderTarget(sdlRenderer, intermediate);
   clearScreen();
 }
