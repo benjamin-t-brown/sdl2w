@@ -189,4 +189,6 @@ All options are backward compatible; the defaults reproduce the previous behavio
 
 `Window::getSdlWindow()` returns the underlying `SDL_Window*`.
 
-`Window::renderLoop` handles every queued event each frame, including focus changes; only `SDL_QUIT` stops processing.
+`Window::renderLoop` handles every queued event each frame, including focus changes; only `SDL_QUIT` stops processing. On Vita the previous behaviour is kept (a focus change ends that frame's event processing).
+
+If the window-sized intermediate cannot be recreated after a resize, the previous intermediate and size are kept and the next size event retries.

@@ -389,9 +389,12 @@ void Window::renderLoop() {
       int outW = 0, outH = 0;
       SDL_GetRendererOutputSize(sdlRenderer, &outW, &outH);
       if (outW > 0 && outH > 0 && (outW != renderWidth || outH != renderHeight)) {
-        draw.resizeIntermediate(outW, outH);
-        renderWidth = outW;
-        renderHeight = outH;
+        // Dimensions change only once the new intermediate exists; after a
+        // failure the old size stays recorded, so the next event retries.
+        if (draw.resizeIntermediate(outW, outH)) {
+          renderWidth = outW;
+          renderHeight = outH;
+        }
       } else if (draw.getIntermediate() != nullptr) {
         SDL_SetRenderTarget(sdlRenderer, draw.getIntermediate());
       }

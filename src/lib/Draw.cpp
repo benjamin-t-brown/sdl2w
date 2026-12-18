@@ -255,23 +255,38 @@ void Draw::setSdlRenderer(SDL_Renderer* r,
   SDL_SetRenderTarget(sdlRenderer, intermediate);
 }
 
-void Draw::resizeIntermediate(int w, int h) {
-  renderWidth = w;
-  renderHeight = h;
+bool Draw::resizeIntermediate(int w, int h) {
   if (!useIntermediate || sdlRenderer == nullptr) {
-    return;
+    renderWidth = w;
+    renderHeight = h;
+    return true;
   }
-  SDL_SetRenderTarget(sdlRenderer, nullptr);
+  // Build the replacement first: on failure keep drawing into the current
+  // intermediate at its current size, so a later size event can retry.
+  SDL_Texture* next = SDL_CreateTexture(
+      sdlRenderer, intermediateFormat, SDL_TEXTUREACCESS_TARGET, w, h);
+  if (next == nullptr) {
+    LOG_LINE(ERROR) << "[sdl2w] Could not resize intermediate to " << w << "x"
+                    << h << ": " << std::string(SDL_GetError())
+                    << Logger::endl;
+    SDL_SetRenderTarget(sdlRenderer, intermediate);
+    return false;
+  }
+  SDL_SetTextureBlendMode(next, SDL_BLENDMODE_BLEND);
+  if (SDL_SetRenderTarget(sdlRenderer, next) != 0) {
+    LOG_LINE(ERROR) << "[sdl2w] Could not bind resized intermediate: "
+                    << std::string(SDL_GetError()) << Logger::endl;
+    SDL_DestroyTexture(next);
+    SDL_SetRenderTarget(sdlRenderer, intermediate);
+    return false;
+  }
   if (intermediate != nullptr) {
     SDL_DestroyTexture(intermediate);
   }
-  intermediate = SDL_CreateTexture(sdlRenderer,
-                                   intermediateFormat,
-                                   SDL_TEXTUREACCESS_TARGET,
-                                   renderWidth,
-                                   renderHeight);
-  SDL_SetTextureBlendMode(intermediate, SDL_BLENDMODE_BLEND);
-  SDL_SetRenderTarget(sdlRenderer, intermediate);
+  intermediate = next;
+  renderWidth = w;
+  renderHeight = h;
+  return true;
 }
 
 void Draw::setBackgroundColor(const SDL_Color& color) {

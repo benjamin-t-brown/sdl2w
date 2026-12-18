@@ -111,7 +111,8 @@ public:
   // created and drawing goes to the back buffer.
   void setUseIntermediate(bool use) { useIntermediate = use; }
   // Recreate the intermediate texture at a new size (window-sized mode).
-  void resizeIntermediate(int renderWidth, int renderHeight);
+  // Returns false (keeping the current intermediate and size) on failure.
+  bool resizeIntermediate(int renderWidth, int renderHeight);
   SDL_Renderer* getSdlRenderer() { return sdlRenderer; }
   SDL_Texture* getIntermediate() { return intermediate; }
   std::pair<int, int> getRenderSize() const {
