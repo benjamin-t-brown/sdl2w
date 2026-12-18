@@ -67,7 +67,11 @@ The native module toolchain currently targets GCC 15. Supported platforms:
   window, `app0:` asset paths (`resolvePath()`), the `ux0:data` log location,
   a letterboxed intermediate with an optional bezel texture
   (`Draw::setBezelTexture()`), and a joystick fallback when no game-controller
-  mapping exists. The Vita target is not part of the module build.
+  mapping exists. The Vita target is not part of the module build, and `make vita`
+  is isolated from the native bundle: it compiles bmin's classic sources with
+  the Vita compiler into `build/*-vita` and installs only
+  `sdl2w/lib/vita/{libsdl2w.a,libbmin.a}` plus the shared headers; it never runs
+  bmin's native or module targets.
 
 To build native:
 
@@ -329,10 +333,10 @@ All options exist identically in the classic headers (`Window.h`) and the
 
 `Window::getSdlWindow()` returns the underlying `SDL_Window*`.
 
-`Window::renderLoop` handles every queued event each frame, including focus changes and `SDL_QUIT` (which only clears the loop flag). On Vita a window focus change ends that frame's event processing.
+`Window::renderLoop` handles every queued event each frame, including focus changes and `SDL_QUIT` (which only clears the loop flag). On Vita a window focus change ends that frame's event processing. `SDL_WINDOWEVENT_SIZE_CHANGED` events for other windows are ignored, and on Emscripten `SDL_QUIT` is overridden without ending the frame's event processing.
 
 Game-controller handling has two independent layers. `Events::enableControllers()` reports raw controller events and state through the `Events` callbacks. `controllerAsKeys` additionally synthesizes key events (A=Space, B/L=LShift, X/R=Z, Y/D-pad down=Down, D-pad=arrows, Back=RCtrl, Start=Return, left stick=arrows) and opens the first game controller; `Window::init()` initializes `SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER`.
 
-`Draw::setUseIntermediate()` is the draw-level switch behind `useIntermediate`, and `Draw::resizeIntermediate(w, h)` recreates the intermediate transactionally (it returns `false` and keeps the old texture on failure). `Draw::setBezelTexture()` is used only by the Vita presentation path. Asset, font, sound, music and translation paths go through `resolvePath()` (`app0:` prefix on Vita, `ASSETS_PREFIX` elsewhere). `Logger::setLogToFile(enabled, path = "")` uses `output.log` (`ux0:data/sdl2w_output.log` on Vita) when the path is empty.
+`Draw::setUseIntermediate()` is the draw-level switch behind `useIntermediate`, and `Draw::resizeIntermediate(w, h)` recreates the intermediate transactionally (it returns `false` and keeps the old texture on failure). `Draw::setBezelTexture()` is used only by the Vita presentation path. Asset, font, sound, music and translation paths go through `resolvePath()` (`app0:` prefix on Vita, `ASSETS_PREFIX` elsewhere). `Logger::setLogToFile(enabled)` and `Logger::setLogToFile(enabled, path)` are separate overloads; an empty path (and the one-argument form) uses `output.log` (`ux0:data/sdl2w_output.log` on Vita). The wasm builds, classic and module, link SDL2_mixer with Ogg support (`SDL2_MIXER_FORMATS=["ogg"]`). `Draw::drawTexture` sets alpha blending on caller-owned textures.
 
 If the window-sized intermediate cannot be recreated after a resize, the previous intermediate and size are kept and the next size event retries.

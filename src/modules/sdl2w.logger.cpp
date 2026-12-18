@@ -124,6 +124,10 @@ Logger::~Logger() {
   }
 }
 
+void Logger::setLogToFile(bool logToFileA) {
+  setLogToFile(logToFileA, std::string_view());
+}
+
 void Logger::setLogToFile(bool logToFileA, std::string_view logPath) {
   if (Logger::logFile.is_open()) {
     Logger::logFile.close();

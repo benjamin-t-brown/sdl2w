@@ -6,6 +6,13 @@
 #include <string>
 #include <string_view>
 
+#define SDL_MAIN_HANDLED
+#if __has_include(<SDL.h>)
+#include <SDL.h>
+#else
+#include <SDL2/SDL.h>
+#endif
+
 #ifdef SDL2W_USE_MODULES
 import sdl2w;
 import bmin.string_interop;
@@ -32,6 +39,10 @@ void check(bool condition, std::string_view message) {
 }
 
 void testLogger() {
+  void (*logOnly)(bool) = &sdl2w::Logger::setLogToFile;
+  void (*logPath)(bool, std::string_view) = &sdl2w::Logger::setLogToFile;
+  check(logOnly != nullptr && logPath != nullptr,
+        "both setLogToFile overloads keep their function types");
   const char* path =
 #ifdef SDL2W_USE_MODULES
       "module-test.log";
@@ -294,6 +305,31 @@ void testWindowOptions() {
             "resizeIntermediate succeeds for a valid size");
       check(draw.getRenderSize() == std::make_pair(200, 150),
             "resizeIntermediate updates the render size");
+      const auto dimsBefore = window.getDims();
+      SDL_Event foreign;
+      SDL_zero(foreign);
+      foreign.type = SDL_WINDOWEVENT;
+      foreign.window.event = SDL_WINDOWEVENT_SIZE_CHANGED;
+      foreign.window.windowID = SDL_GetWindowID(window.getSdlWindow()) + 1000;
+      foreign.window.data1 = 999;
+      foreign.window.data2 = 777;
+      SDL_PushEvent(&foreign);
+      window.renderLoop();
+      check(window.getDims() == dimsBefore,
+            "size events for another window leave the tracked dims alone");
+      SDL_Texture* raw = SDL_CreateTexture(draw.getSdlRenderer(),
+                                           SDL_PIXELFORMAT_RGBA8888,
+                                           SDL_TEXTUREACCESS_STATIC,
+                                           4,
+                                           4);
+      if (raw != nullptr) {
+        draw.drawTexture(raw, sdl2w::RenderableParams{.scale = {1., 1.}, .x = 0, .y = 0});
+        SDL_BlendMode mode = SDL_BLENDMODE_NONE;
+        SDL_GetTextureBlendMode(raw, &mode);
+        check(mode == SDL_BLENDMODE_BLEND,
+              "drawTexture alpha-blends caller-owned textures");
+        SDL_DestroyTexture(raw);
+      }
       check(!draw.resizeIntermediate(0, 0) &&
                 draw.getRenderSize() == std::make_pair(200, 150) &&
                 draw.getIntermediate() != nullptr,

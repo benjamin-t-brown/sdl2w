@@ -308,6 +308,7 @@ void Draw::drawTexture(SDL_Texture* tex, const RenderableParams& params) {
 void Draw::drawTexture(SDL_Texture* tex, const RenderableParamsEx& params) {
   if (tex == nullptr || sdlRenderer == nullptr)
     return;
+  SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
 
   auto [scaleLocal,
         angleDeg,
@@ -339,6 +340,7 @@ void Draw::drawTexture(SDL_Texture* tex, const RenderableParamsEx& params) {
   };
   const SDL_Rect clip = {clipX, clipY, clipW, clipH};
 
+  SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
   SDL_RenderCopyEx(sdlRenderer, tex, &clip, &pos, angleDeg, nullptr, flip);
 }
 

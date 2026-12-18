@@ -584,7 +584,7 @@ void Window::renderLoop() {
 #ifdef __EMSCRIPTEN__
     if (e.type == SDL_QUIT) {
       LOG(WARN) << "[sdl2w] QUIT is overridden in EMSCRIPTEN" << Logger::endl;
-      break;
+      continue;
     }
 #else
     if (e.type == SDL_QUIT) {
@@ -596,7 +596,9 @@ void Window::renderLoop() {
                e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
       events.clearInputState();
     } else if (e.type == SDL_WINDOWEVENT &&
-               e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+               e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED &&
+               (sdlWindow == nullptr ||
+                e.window.windowID == SDL_GetWindowID(sdlWindow))) {
       windowWidth = e.window.data1;
       windowHeight = e.window.data2;
     }

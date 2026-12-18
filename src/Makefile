@@ -43,6 +43,17 @@ DEPS_BMIN_STAMP = $(DEPS_BMIN_DIR)/.artifacts-ready
 
 INSTALL_DIR = ../sdl2w
 
+# The Vita build is classic-header only and fully isolated from the native
+# bundle: it compiles bmin's classic sources with the Vita compiler into its
+# own directories and never runs bmin's native or module targets.
+VITASDK ?= /c/progs/vitasdk
+VITA_BMIN_INC = $(BASE_BUILD_DIR)/bmin-vita
+VITA_BMIN_LIB = $(BASE_BUILD_DIR)/lib-vita/libbmin.a
+VITA_BMIN_OBJ_DIR = $(BASE_BUILD_DIR)/obj-vita/bmin
+VITA_BMIN_SOURCES = $(wildcard $(BMIN_SRC)/lib/*.cpp)
+VITA_BMIN_OBJECTS = $(patsubst $(BMIN_SRC)/lib/%.cpp,$(VITA_BMIN_OBJ_DIR)/%.o,$(VITA_BMIN_SOURCES))
+VITA_BMIN_STAMP = $(VITA_BMIN_INC)/.headers-ready
+
 EMCC_SDL_PORTS = \
 -s USE_SDL=2 \
 -s USE_SDL_IMAGE=2 \
@@ -60,9 +71,9 @@ ifeq ($(TARGET),wasm)
   AR = emar
 else ifeq ($(TARGET),vita)
   VITASDK ?= /c/progs/vitasdk
-  CLASSIC_INCLUDES = -iquote . -I$(VITASDK)/arm-vita-eabi/include
+  CLASSIC_INCLUDES = -iquote $(VITA_BMIN_INC) -iquote . -I$(VITASDK)/arm-vita-eabi/include
   CLASSIC_FLAGS = -Wall -Wno-psabi -std=c++23 -O2
-  CLASSIC_LIBS = $(DEPS_BMIN_HEADER_LIB)
+  CLASSIC_LIBS = $(VITA_BMIN_LIB)
   CXX = $(VITASDK)/bin/arm-vita-eabi-g++
   AR = $(VITASDK)/bin/arm-vita-eabi-ar
 else
@@ -101,7 +112,7 @@ DEPENDS = $(patsubst %.cpp,$(OBJ_OUTPUT_DIR)/%.d,$(CODE))
 LIB_SDL2W = $(LIB_OUTPUT_DIR)/libsdl2w.a
 HEADER_SRC_DIR = lib
 
-.PHONY: all native wasm vita files test dist install-headers install-modules clean clean-deps \
+.PHONY: all native wasm vita install-vita files test dist install-headers install-modules clean clean-deps \
   bmin modules tools $(OBJ_OUTPUT_DIR) $(LIB_OUTPUT_DIR) $(TOOLS_OUTPUT_DIR)
 
 $(BMIN_REPO)/.git:
@@ -136,7 +147,11 @@ $(DEPS_BMIN_STAMP): $(BMIN_BUILT_HEADER_LIB) $(BMIN_BUILT_MODULE_LIB)
 
 bmin: $(DEPS_BMIN_STAMP)
 
+ifeq ($(TARGET),vita)
+$(OBJECTS): | $(VITA_BMIN_STAMP)
+else
 $(OBJECTS): | $(DEPS_BMIN_STAMP)
+endif
 
 native:
 	@$(MAKE) all TARGET=native
@@ -164,8 +179,30 @@ wasm: $(DEPS_BMIN_STAMP)
 	@echo "Created classic and module wasm archives at $(INSTALL_DIR)/lib/wasm"
 
 # Vita support is classic-header only; it is carried from main and is not built on Windows.
-vita:
-	@$(MAKE) all TARGET=vita
+# Output: ../sdl2w/lib/vita/{libsdl2w.a,libbmin.a} plus the shared headers.
+vita: $(BMIN_REPO)/.git
+	@$(MAKE) install-vita TARGET=vita
+
+$(VITA_BMIN_STAMP): $(BMIN_REPO)/.git $(BMIN_HEADER_INPUTS)
+	@rm -rf $(VITA_BMIN_INC)
+	@mkdir -p $(VITA_BMIN_INC)/bmin
+	cp -R $(BMIN_SRC)/lib/*.h $(BMIN_SRC)/lib/internal $(VITA_BMIN_INC)/bmin/
+	@touch $@
+
+$(VITA_BMIN_OBJ_DIR)/%.o: $(BMIN_SRC)/lib/%.cpp $(VITA_BMIN_STAMP)
+	@mkdir -p $(@D)
+	$(CXX) $(CLASSIC_FLAGS) -I$(VITASDK)/arm-vita-eabi/include -iquote $(VITA_BMIN_INC)/bmin -c $< -o $@
+
+$(VITA_BMIN_LIB): $(VITA_BMIN_OBJECTS)
+	@mkdir -p $(@D)
+	$(AR) rcs $@ $(VITA_BMIN_OBJECTS)
+
+install-vita: $(LIB_SDL2W) $(VITA_BMIN_LIB)
+	@mkdir -p $(INSTALL_DIR)/lib/vita $(INSTALL_DIR)/include/bmin
+	cp -f $(LIB_SDL2W) $(VITA_BMIN_LIB) $(INSTALL_DIR)/lib/vita/
+	cp -f $(HEADER_SRC_DIR)/*.h $(INSTALL_DIR)/include/
+	cp -R $(VITA_BMIN_INC)/bmin/* $(INSTALL_DIR)/include/bmin/
+	@echo "Created classic-only Vita archives at $(INSTALL_DIR)/lib/vita"
 
 files:
 	@echo $(CODE)

@@ -57,7 +57,8 @@ public:
   }
   bmin::StringStream os;
   bmin::String getLabel(LogType type);
-  static void setLogToFile(bool logToFile, std::string_view logPath = "");
+  static void setLogToFile(bool logToFile);
+  static void setLogToFile(bool logToFile, std::string_view logPath);
   static void setLogLevel(LogType level);
 
   int printf(const char* format, ...);
