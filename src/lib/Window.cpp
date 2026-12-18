@@ -190,8 +190,10 @@ Window::Window(Store& store, const Window2Params& params)
                                params.y,
                                params.w,
                                params.h,
-                               SDL_WINDOW_SHOWN);
+                               SDL_WINDOW_SHOWN |
+                                   (params.resizable ? SDL_WINDOW_RESIZABLE : 0));
 #endif
+  controllerAsKeys = params.controllerAsKeys;
   if (SDL_NumJoysticks() > 0) {
     if (SDL_IsGameController(0)) {
       activeController = SDL_GameControllerOpen(0);
@@ -206,19 +208,27 @@ Window::Window(Store& store, const Window2Params& params)
   rendererFlags |= (params.mode == DrawMode::GPU) ? SDL_RENDERER_ACCELERATED
                                                   : SDL_RENDERER_SOFTWARE;
   sdlRenderer = SDL_CreateRenderer(sdlWindow, -1, rendererFlags);
+  int interW = params.renderW;
+  int interH = params.renderH;
 #ifndef __vita__
-  SDL_RenderSetLogicalSize(sdlRenderer, params.renderW, params.renderH);
+  windowSizedIntermediate = params.windowSizedIntermediate;
+  if (windowSizedIntermediate) {
+    SDL_GetWindowSize(sdlWindow, &interW, &interH);
+  } else {
+    SDL_RenderSetLogicalSize(sdlRenderer, params.renderW, params.renderH);
+  }
+  draw.setUseIntermediate(params.useIntermediate);
 #endif
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest"); // or "nearest"
   Uint32 format = SDL_GetWindowPixelFormat(sdlWindow);
-  draw.setSdlRenderer(sdlRenderer, params.renderW, params.renderH, format);
+  draw.setSdlRenderer(sdlRenderer, interW, interH, format);
 
   Mix_AllocateChannels(numSoundChannels);
 
   windowWidth = params.w;
   windowHeight = params.h;
-  renderWidth = params.renderW;
-  renderHeight = params.renderH;
+  renderWidth = interW;
+  renderHeight = interH;
 
   AssetLoader::initFs();
 
@@ -369,6 +379,17 @@ void Window::renderLoop() {
   SDL_Event e;
   while (SDL_PollEvent(&e) != 0) {
     // empty event queue
+#ifndef __vita__
+    if (windowSizedIntermediate && e.type == SDL_WINDOWEVENT &&
+        e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+      SDL_GetWindowSize(sdlWindow, &windowWidth, &windowHeight);
+      if (windowWidth > 0 && windowHeight > 0) {
+        draw.resizeIntermediate(windowWidth, windowHeight);
+        renderWidth = windowWidth;
+        renderHeight = windowHeight;
+      }
+    }
+#endif
     if (!_inputEnabled) {
       continue;
     }
@@ -381,27 +402,23 @@ void Window::renderLoop() {
     if (e.type == SDL_QUIT) {
       isLooping = false;
       break;
-    } else if (e.type == SDL_WINDOWEVENT &&
-               (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
-                e.window.event == SDL_WINDOWEVENT_FOCUS_LOST)) {
-      break;
     }
 #endif
     else if (e.type == SDL_CONTROLLERDEVICEADDED) {
       if (activeController == nullptr && SDL_IsGameController(e.cdevice.which)) {
         activeController = SDL_GameControllerOpen(e.cdevice.which);
       }
-    } else if (e.type == SDL_CONTROLLERBUTTONDOWN) {
+    } else if (e.type == SDL_CONTROLLERBUTTONDOWN && controllerAsKeys) {
       int k = controllerButtonToKey(e.cbutton.button);
       if (k > 0) {
         events.keydown(k);
       }
-    } else if (e.type == SDL_CONTROLLERBUTTONUP) {
+    } else if (e.type == SDL_CONTROLLERBUTTONUP && controllerAsKeys) {
       int k = controllerButtonToKey(e.cbutton.button);
       if (k > 0) {
         events.keyup(k);
       }
-    } else if (e.type == SDL_CONTROLLERAXISMOTION) {
+    } else if (e.type == SDL_CONTROLLERAXISMOTION && controllerAsKeys) {
       if (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX) {
         handlePadAxis(events, 0, e.caxis.value);
       } else if (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY) {
@@ -409,17 +426,17 @@ void Window::renderLoop() {
       }
     }
 #ifdef __vita__
-    else if (activeController == nullptr && e.type == SDL_JOYBUTTONDOWN) {
+    else if (controllerAsKeys && activeController == nullptr && e.type == SDL_JOYBUTTONDOWN) {
       int k = vitaButtonToKey(e.jbutton.button);
       if (k > 0) {
         events.keydown(k);
       }
-    } else if (activeController == nullptr && e.type == SDL_JOYBUTTONUP) {
+    } else if (controllerAsKeys && activeController == nullptr && e.type == SDL_JOYBUTTONUP) {
       int k = vitaButtonToKey(e.jbutton.button);
       if (k > 0) {
         events.keyup(k);
       }
-    } else if (activeController == nullptr && e.type == SDL_JOYAXISMOTION && e.jaxis.which == 0) {
+    } else if (controllerAsKeys && activeController == nullptr && e.type == SDL_JOYAXISMOTION && e.jaxis.which == 0) {
       handlePadAxis(events, e.jaxis.axis, e.jaxis.value);
     }
 #endif

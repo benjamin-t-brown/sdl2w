@@ -238,16 +238,39 @@ void Draw::setSdlRenderer(SDL_Renderer* r,
   renderWidth = renderWidthA;
   renderHeight = renderHeightA;
 
-  intermediate = SDL_CreateTexture(sdlRenderer,
+  intermediateFormat = format;
+
+  if (useIntermediate) {
+    intermediate = SDL_CreateTexture(sdlRenderer,
                                      format,
                                      SDL_TEXTUREACCESS_TARGET,
                                      renderWidth,
                                      renderHeight);
 #ifndef __vita__
-  SDL_SetTextureBlendMode(intermediate, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureBlendMode(intermediate, SDL_BLENDMODE_BLEND);
 #endif
+  }
 
   SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
+  SDL_SetRenderTarget(sdlRenderer, intermediate);
+}
+
+void Draw::resizeIntermediate(int w, int h) {
+  renderWidth = w;
+  renderHeight = h;
+  if (!useIntermediate || sdlRenderer == nullptr) {
+    return;
+  }
+  SDL_SetRenderTarget(sdlRenderer, nullptr);
+  if (intermediate != nullptr) {
+    SDL_DestroyTexture(intermediate);
+  }
+  intermediate = SDL_CreateTexture(sdlRenderer,
+                                   intermediateFormat,
+                                   SDL_TEXTUREACCESS_TARGET,
+                                   renderWidth,
+                                   renderHeight);
+  SDL_SetTextureBlendMode(intermediate, SDL_BLENDMODE_BLEND);
   SDL_SetRenderTarget(sdlRenderer, intermediate);
 }
 
@@ -480,14 +503,16 @@ void Draw::renderIntermediate() {
     SDL_RenderCopy(sdlRenderer, bezelTexture, nullptr, nullptr);
   }
 #else
-  SDL_RenderClear(sdlRenderer);
-  SDL_RenderCopyEx(sdlRenderer,
-                   intermediate,
-                   nullptr,
-                   nullptr,
-                   renderRotationAngle,
-                   nullptr,
-                   SDL_FLIP_NONE);
+  if (intermediate != nullptr) {
+    SDL_RenderClear(sdlRenderer);
+    SDL_RenderCopyEx(sdlRenderer,
+                     intermediate,
+                     nullptr,
+                     nullptr,
+                     renderRotationAngle,
+                     nullptr,
+                     SDL_FLIP_NONE);
+  }
 #endif
   SDL_RenderPresent(sdlRenderer);
   SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
