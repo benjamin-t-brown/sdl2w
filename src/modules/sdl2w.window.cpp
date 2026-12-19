@@ -72,6 +72,8 @@ static constexpr int GAMEPAD_DEAD_ZONE = 8000;
 static SDL_GameController* activeController = nullptr;
 static int padDeadZoneX = 0;
 static int padDeadZoneY = 0;
+// Buttons whose synthesized key controllerAsKeys is holding down.
+static bool controllerKeyHeld[SDL_CONTROLLER_BUTTON_MAX] = {};
 
 static int controllerButtonToKey(Uint8 btn) {
   switch (btn) {
@@ -210,11 +212,17 @@ static void handleControllerAsKeys(Events& events, const SDL_Event& e) {
     const int k = controllerButtonToKey(e.cbutton.button);
     if (k > 0) {
       events.keydown(k);
+      if (e.cbutton.button < SDL_CONTROLLER_BUTTON_MAX) {
+        controllerKeyHeld[e.cbutton.button] = true;
+      }
     }
   } else if (e.type == SDL_CONTROLLERBUTTONUP) {
     const int k = controllerButtonToKey(e.cbutton.button);
     if (k > 0) {
       events.keyup(k);
+      if (e.cbutton.button < SDL_CONTROLLER_BUTTON_MAX) {
+        controllerKeyHeld[e.cbutton.button] = false;
+      }
     }
   } else if (e.type == SDL_CONTROLLERAXISMOTION) {
     if (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX) {
@@ -239,6 +247,34 @@ static void handleControllerAsKeys(Events& events, const SDL_Event& e) {
     handlePadAxis(events, e.jaxis.axis, e.jaxis.value);
   }
 #endif
+}
+
+// When the active controller is unplugged: releases the keys controllerAsKeys
+// was holding for it, closes it, and opens another connected controller if
+// there is one (otherwise the next SDL_CONTROLLERDEVICEADDED opens one).
+static void handleControllerRemoved(Events& events, const SDL_Event& e) {
+  if (activeController == nullptr) {
+    return;
+  }
+  SDL_Joystick* joy = SDL_GameControllerGetJoystick(activeController);
+  if (joy != nullptr && SDL_JoystickInstanceID(joy) != e.cdevice.which) {
+    return;
+  }
+  for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b) {
+    if (controllerKeyHeld[b]) {
+      controllerKeyHeld[b] = false;
+      events.keyup(controllerButtonToKey(static_cast<Uint8>(b)));
+    }
+  }
+  handlePadAxis(events, 0, 0);
+  handlePadAxis(events, 1, 0);
+  SDL_GameControllerClose(activeController);
+  activeController = nullptr;
+  for (int i = 0; i < SDL_NumJoysticks() && activeController == nullptr; ++i) {
+    if (SDL_IsGameController(i)) {
+      activeController = SDL_GameControllerOpen(i);
+    }
+  }
 }
 
 } // namespace
@@ -635,6 +671,8 @@ void Window::renderLoop() {
           SDL_IsGameController(e.cdevice.which)) {
         activeController = SDL_GameControllerOpen(e.cdevice.which);
       }
+    } else if (e.type == SDL_CONTROLLERDEVICEREMOVED) {
+      handleControllerRemoved(events, e);
     }
     if (e.type == SDL_KEYDOWN) {
       events.keydown(e.key.keysym.sym);

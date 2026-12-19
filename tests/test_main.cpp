@@ -330,6 +330,32 @@ void testWindowOptions() {
               "drawTexture alpha-blends caller-owned textures");
         SDL_DestroyTexture(raw);
       }
+      {
+        SDL_Texture* additive = SDL_CreateTexture(draw.getSdlRenderer(),
+                                                  SDL_PIXELFORMAT_RGBA8888,
+                                                  SDL_TEXTUREACCESS_STATIC,
+                                                  4,
+                                                  4);
+        SDL_Texture* rawStored = SDL_CreateTexture(draw.getSdlRenderer(),
+                                                   SDL_PIXELFORMAT_RGBA8888,
+                                                   SDL_TEXTUREACCESS_STATIC,
+                                                   4,
+                                                   4);
+        if (additive != nullptr && rawStored != nullptr) {
+          SDL_SetTextureBlendMode(additive, SDL_BLENDMODE_ADD);
+          store.storeTexture("blend-owned", sdl2w::Store::TexturePtr(additive));
+          SDL_BlendMode mode = SDL_BLENDMODE_NONE;
+          SDL_GetTextureBlendMode(store.getTexture("blend-owned"), &mode);
+          check(mode == SDL_BLENDMODE_ADD,
+                "storing a TexturePtr keeps its configured blend mode");
+          SDL_SetTextureBlendMode(rawStored, SDL_BLENDMODE_NONE);
+          store.storeTexture("blend-raw", rawStored);
+          mode = SDL_BLENDMODE_NONE;
+          SDL_GetTextureBlendMode(store.getTexture("blend-raw"), &mode);
+          check(mode == SDL_BLENDMODE_BLEND,
+                "storing a raw texture applies the alpha-blend default");
+        }
+      }
       check(!draw.resizeIntermediate(0, 0) &&
                 draw.getRenderSize() == std::make_pair(200, 150) &&
                 draw.getIntermediate() != nullptr,
@@ -355,6 +381,56 @@ void testWindowOptions() {
       check(draw.resizeIntermediate(40, 30) &&
                 draw.getRenderSize() == std::make_pair(40, 30),
             "resizeIntermediate only records the size without an intermediate");
+    }
+    {
+      // controllerAsKeys (the default): a controller that is unplugged and
+      // plugged in again keeps working, and its held keys are released.
+      sdl2w::Window window(store,
+                           {.mode = sdl2w::CPU,
+                            .title = "sdl2w controller reconnect",
+                            .w = 160,
+                            .h = 120,
+                            .x = 0,
+                            .y = 0,
+                            .renderW = 80,
+                            .renderH = 60,
+                            .vsync = false});
+      auto& events = window.getEvents();
+      auto plugIn = [&]() -> std::pair<int, SDL_Joystick*> {
+        const int index = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER,
+                                                    SDL_CONTROLLER_AXIS_MAX,
+                                                    SDL_CONTROLLER_BUTTON_MAX,
+                                                    0);
+        window.renderLoop();
+        return {index, index >= 0 ? SDL_JoystickOpen(index) : nullptr};
+      };
+      auto press = [&](SDL_Joystick* joy, int down) {
+        SDL_JoystickSetVirtualButton(joy, SDL_CONTROLLER_BUTTON_A, down);
+        window.renderLoop();
+      };
+      auto [first, joy1] = plugIn();
+      check(joy1 != nullptr, "a virtual controller attaches");
+      if (joy1 != nullptr) {
+        press(joy1, 1);
+        check(events.isKeyPressed("Space"),
+              "controller A presses Space with controllerAsKeys");
+        SDL_JoystickClose(joy1);
+        SDL_JoystickDetachVirtual(first);
+        window.renderLoop();
+        check(!events.isKeyPressed("Space"),
+              "unplugging the controller releases the keys it held");
+        auto [second, joy2] = plugIn();
+        check(joy2 != nullptr, "a replacement virtual controller attaches");
+        if (joy2 != nullptr) {
+          press(joy2, 1);
+          check(events.isKeyPressed("Space"),
+                "a reconnected controller presses Space again");
+          press(joy2, 0);
+          SDL_JoystickClose(joy2);
+          SDL_JoystickDetachVirtual(second);
+          window.renderLoop();
+        }
+      }
     }
   }
   sdl2w::Window::unInit();

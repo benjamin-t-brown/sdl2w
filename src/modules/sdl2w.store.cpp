@@ -46,11 +46,15 @@ void Store::storeTexture(std::string_view name, TexturePtr tex) {
     THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Texture already exists: '") +
                         nameStr + "'.");
   }
-  SDL_SetTextureBlendMode(tex.get(), SDL_BLENDMODE_BLEND);
   textures.insert(nameStr, std::move(tex));
 }
 
 void Store::storeTexture(std::string_view name, SDL_Texture* tex) {
+  // Raw textures keep the classic default of alpha blending; TexturePtr
+  // overloads store the texture exactly as configured.
+  if (tex != nullptr) {
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+  }
   storeTexture(name, TexturePtr(tex));
 }
 
@@ -64,11 +68,13 @@ void Store::storeDynamicTexture(std::string_view name, TexturePtr tex) {
         bmin::String("[sdl2w] Dynamic texture already exists: '") + nameStr +
         "'.");
   }
-  SDL_SetTextureBlendMode(tex.get(), SDL_BLENDMODE_BLEND);
   dynamicTextures.insert(nameStr, std::move(tex));
 }
 
 void Store::storeDynamicTexture(std::string_view name, SDL_Texture* tex) {
+  if (tex != nullptr) {
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+  }
   storeDynamicTexture(name, TexturePtr(tex));
 }
 
