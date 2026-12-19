@@ -2,9 +2,8 @@
 #include "Defines.h"
 #include "Logger.h"
 #include "Store.h"
+#include "bmin/StringStream.h"
 #include <algorithm>
-#include <sstream>
-#include <string>
 #include <string_view>
 
 #if __has_include(<SDL.h>)
@@ -26,6 +25,18 @@
 #endif
 
 namespace sdl2w {
+
+namespace {
+
+int textureCapacity(int required) {
+  int capacity = 1;
+  while (capacity < required && capacity <= (1 << 29)) {
+    capacity *= 2;
+  }
+  return capacity;
+}
+
+} // namespace
 
 // https://gist.github.com/Gumichan01/332c26f6197a432db91cc4327fcabb1c
 int SDL_RenderDrawCircle(SDL_Renderer* renderer, int x, int y, int radius) {
@@ -111,74 +122,174 @@ int SDL_RenderFillCircle(SDL_Renderer* renderer, int x, int y, int radius) {
 
 std::pair<int, int> Draw::measureText(std::string_view text,
                                       const RenderTextParams& params) {
-  TTF_Font* font = store.getFont(params.fontName, params.fontSize);
-  const std::string textStr(text);
+  if (text.empty()) {
+    return {0, 0};
+  }
+  TTF_Font* font = store.getFont(
+      params.fontName.sliceView(), params.fontSize, params.outlined);
+  bmin::String textStr(text.data(), text.size());
   int ww = 0, hh = 0;
-  TTF_SizeUTF8(font, textStr.c_str(), &ww, &hh);
+  if (TTF_SizeUTF8(font, textStr.cStr(), &ww, &hh) != 0) {
+    THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Failed to measure text: ") +
+                        TTF_GetError());
+  }
   return {ww, hh};
 }
 
+bmin::String Draw::makeTextStyleKey(const RenderTextParams& params) const {
+  bmin::StringStream key;
+  key << params.fontName.size() << ':' << params.fontName << ':'
+      << static_cast<int>(params.fontSize) << ':' << params.color.r << ':'
+      << params.color.g << ':' << params.color.b << ':' << params.color.a << ':'
+      << params.outlined;
+  return key.str();
+}
+
+bmin::String Draw::makeTextCacheKey(std::string_view text,
+                                    const RenderTextParams& params) const {
+  bmin::StringStream key;
+  key << text.size() << ':' << text << ':' << makeTextStyleKey(params);
+  return key.str();
+}
+
+void Draw::evictOldestTextTexture() {
+  if (textCache.empty()) {
+    return;
+  }
+  auto oldest = textCache.begin();
+  for (auto it = textCache.begin(); it != textCache.end(); ++it) {
+    if ((*it).value.lastUsed < (*oldest).value.lastUsed) {
+      oldest = it;
+    }
+  }
+  textCache.erase(oldest);
+}
+
 SDL_Texture* Draw::getTextTexture(std::string_view text,
-                                   const RenderTextParams& params) {
-  std::stringstream keyStream;
-  keyStream << text << params.fontSize << params.fontName << params.color.r
-            << params.color.g << params.color.b;
-  const std::string key = keyStream.str();
-  if (store.hasDynamicTexture(key)) {
-    return store.getDynamicTexture(key);
+                                  const RenderTextParams& params) {
+  const bmin::String key = makeTextCacheKey(text, params);
+  auto cached = textCache.find(key);
+  if (cached != textCache.end()) {
+    (*cached).value.lastUsed = ++textUseCounter;
+    return (*cached).value.texture.get();
   }
 
-  TTF_Font* font = store.getFont(params.fontName, params.fontSize);
-  const std::string textStr(text);
-  auto [ww, hh] = measureText(textStr, params);
-  SDL_Surface* blitSurface = SDL_CreateRGBSurface(0,
-                                                  ww,
-                                                  hh,
-                                                  32,
-#if SDL_BYTEORDER == SDL_BIG_ENDIAN
-                                                  0xff000000,
-                                                  0x00ff0000,
-                                                  0x0000ff00,
-                                                  0x000000ff
-#else
-                                                  0x000000ff,
-                                                  0x0000ff00,
-                                                  0x00ff0000,
-                                                  0xff000000
-#endif
-  );
-  SDL_SetSurfaceBlendMode(blitSurface, SDL_BLENDMODE_BLEND);
-  SDL_FillRect(
-      blitSurface, nullptr, SDL_MapRGBA(blitSurface->format, 0, 0, 0, 0));
+  TTF_Font* font = store.getFont(
+      params.fontName.sliceView(), params.fontSize, params.outlined);
+  bmin::String textStr(text.data(), text.size());
+  bmin::UniquePtr<SDL_Surface, SDL_Deleter> surface(
+      TTF_RenderUTF8_Blended(font, textStr.cStr(), params.color));
+  if (!surface) {
+    THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Failed to render text: ") +
+                        TTF_GetError());
+  }
+  bmin::UniquePtr<SDL_Texture, SDL_Deleter> texture(
+      SDL_CreateTextureFromSurface(sdlRenderer, surface.get()));
+  if (!texture) {
+    THROW_RUNTIME_ERROR(
+        bmin::String("[sdl2w] Failed to create text texture: ") +
+        SDL_GetError());
+  }
+  SDL_SetTextureBlendMode(texture.get(), SDL_BLENDMODE_BLEND);
 
-  SDL_Surface* msg =
-      TTF_RenderUTF8_Blended(font, textStr.c_str(), params.color);
-  SDL_SetSurfaceBlendMode(msg, SDL_BLENDMODE_BLEND);
-  SDL_BlitSurface(msg, nullptr, blitSurface, nullptr);
-  SDL_FreeSurface(msg);
+  while (textCache.size() >= textCacheLimit) {
+    evictOldestTextTexture();
+  }
+  TextTextureEntry entry;
+  entry.width = surface->w;
+  entry.height = surface->h;
+  entry.lastUsed = ++textUseCounter;
+  SDL_Texture* result = texture.get();
+  entry.texture = std::move(texture);
+  textCache.insert(key, std::move(entry));
+  return result;
+}
 
-  SDL_Texture* texPtr = SDL_CreateTexture(
-      sdlRenderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, ww, hh);
+Draw::DynamicTextEntry&
+Draw::getDynamicTextTexture(std::string_view slot,
+                            std::string_view text,
+                            const RenderTextParams& params) {
+  const bmin::String slotKey(slot.data(), slot.size());
+  auto found = dynamicTextCache.find(slotKey);
+  if (found == dynamicTextCache.end()) {
+    dynamicTextCache.insert(slotKey, DynamicTextEntry{});
+    found = dynamicTextCache.find(slotKey);
+  }
+  DynamicTextEntry& entry = (*found).value;
+  const bmin::String styleKey = makeTextStyleKey(params);
+  const bmin::String textStr(text.data(), text.size());
+  if (entry.texture && entry.text == textStr && entry.styleKey == styleKey) {
+    return entry;
+  }
 
-  SDL_SetTextureBlendMode(texPtr, SDL_BLENDMODE_BLEND);
-  SDL_UpdateTexture(texPtr, nullptr, blitSurface->pixels, blitSurface->pitch);
-  SDL_FreeSurface(blitSurface);
+  TTF_Font* font = store.getFont(
+      params.fontName.sliceView(), params.fontSize, params.outlined);
+  bmin::UniquePtr<SDL_Surface, SDL_Deleter> rendered(
+      TTF_RenderUTF8_Blended(font, textStr.cStr(), params.color));
+  if (!rendered) {
+    THROW_RUNTIME_ERROR(
+        bmin::String("[sdl2w] Failed to render dynamic text: ") +
+        TTF_GetError());
+  }
+  bmin::UniquePtr<SDL_Surface, SDL_Deleter> surface(
+      SDL_ConvertSurfaceFormat(rendered.get(), SDL_PIXELFORMAT_RGBA32, 0));
+  if (!surface) {
+    THROW_RUNTIME_ERROR(
+        bmin::String("[sdl2w] Failed to convert dynamic text surface: ") +
+        SDL_GetError());
+  }
 
-  store.storeDynamicTexture(key, texPtr);
-  return texPtr;
+  if (!entry.texture || surface->w > entry.capacityWidth ||
+      surface->h > entry.capacityHeight) {
+    entry.capacityWidth = textureCapacity(surface->w);
+    entry.capacityHeight = textureCapacity(surface->h);
+    entry.texture.reset(SDL_CreateTexture(sdlRenderer,
+                                          SDL_PIXELFORMAT_RGBA32,
+                                          SDL_TEXTUREACCESS_STREAMING,
+                                          entry.capacityWidth,
+                                          entry.capacityHeight));
+    if (!entry.texture) {
+      THROW_RUNTIME_ERROR(
+          bmin::String("[sdl2w] Failed to create dynamic text texture: ") +
+          SDL_GetError());
+    }
+    SDL_SetTextureBlendMode(entry.texture.get(), SDL_BLENDMODE_BLEND);
+  }
+
+  const SDL_Rect updateRect = {0, 0, surface->w, surface->h};
+  if (SDL_UpdateTexture(
+          entry.texture.get(), &updateRect, surface->pixels, surface->pitch) !=
+      0) {
+    THROW_RUNTIME_ERROR(
+        bmin::String("[sdl2w] Failed to update dynamic text texture: ") +
+        SDL_GetError());
+  }
+  entry.text = textStr;
+  entry.styleKey = styleKey;
+  entry.width = surface->w;
+  entry.height = surface->h;
+  return entry;
 }
 
 Draw::Draw(Store& storeA) : store(storeA) {}
 
-Draw::~Draw() {
+Draw::~Draw() { releaseRendererResources(); }
+
+void Draw::releaseRendererResources() {
+  clearTextCache();
   if (intermediate != nullptr) {
     SDL_DestroyTexture(intermediate);
+    intermediate = nullptr;
   }
+  sdlRenderer = nullptr;
 }
 
 void Draw::drawTexture(SDL_Texture* tex, const RenderableParams& params) {
+  if (tex == nullptr || sdlRenderer == nullptr)
+    return;
   int width, height;
-  SDL_QueryTexture(tex, nullptr, nullptr, &width, &height);
+  if (SDL_QueryTexture(tex, nullptr, nullptr, &width, &height) != 0)
+    return;
   drawTexture(tex,
               RenderableParamsEx{.scale = params.scale,
                                  .angleDeg = 0.,
@@ -195,6 +306,10 @@ void Draw::drawTexture(SDL_Texture* tex, const RenderableParams& params) {
 }
 
 void Draw::drawTexture(SDL_Texture* tex, const RenderableParamsEx& params) {
+  if (tex == nullptr || sdlRenderer == nullptr)
+    return;
+  SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+
   auto [scaleLocal,
         angleDeg,
         x,
@@ -225,6 +340,7 @@ void Draw::drawTexture(SDL_Texture* tex, const RenderableParamsEx& params) {
   };
   const SDL_Rect clip = {clipX, clipY, clipW, clipH};
 
+  SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
   SDL_RenderCopyEx(sdlRenderer, tex, &clip, &pos, angleDeg, nullptr, flip);
 }
 
@@ -234,11 +350,16 @@ void Draw::setSdlRenderer(SDL_Renderer* r,
                           Uint32 format) {
   LOG(DEBUG) << "[sdl2w] Set sdlRenderer, renderW and renderH: " << renderWidthA
              << "," << renderHeightA << Logger::endl;
+  releaseRendererResources();
+  if (r == nullptr || renderWidthA <= 0 || renderHeightA <= 0) {
+    THROW_RUNTIME_ERROR("[sdl2w] Invalid renderer or render dimensions");
+  }
   sdlRenderer = r;
   renderWidth = renderWidthA;
   renderHeight = renderHeightA;
 
   intermediateFormat = format;
+  intermediate = nullptr;
 
   if (useIntermediate) {
     intermediate = SDL_CreateTexture(sdlRenderer,
@@ -246,13 +367,31 @@ void Draw::setSdlRenderer(SDL_Renderer* r,
                                      SDL_TEXTUREACCESS_TARGET,
                                      renderWidth,
                                      renderHeight);
+    if (intermediate == nullptr && format != SDL_PIXELFORMAT_RGBA8888) {
+      intermediateFormat = SDL_PIXELFORMAT_RGBA8888;
+      intermediate = SDL_CreateTexture(sdlRenderer,
+                                       intermediateFormat,
+                                       SDL_TEXTUREACCESS_TARGET,
+                                       renderWidth,
+                                       renderHeight);
+    }
+    if (intermediate == nullptr) {
+      THROW_RUNTIME_ERROR(
+          bmin::String("[sdl2w] Could not create render target: ") +
+          SDL_GetError());
+    }
 #ifndef __vita__
     SDL_SetTextureBlendMode(intermediate, SDL_BLENDMODE_BLEND);
 #endif
   }
 
   SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
-  SDL_SetRenderTarget(sdlRenderer, intermediate);
+  if (SDL_SetRenderTarget(sdlRenderer, intermediate) != 0) {
+    releaseRendererResources();
+    THROW_RUNTIME_ERROR(
+        bmin::String("[sdl2w] Could not configure render target: ") +
+        SDL_GetError());
+  }
 }
 
 bool Draw::resizeIntermediate(int w, int h) {
@@ -267,7 +406,7 @@ bool Draw::resizeIntermediate(int w, int h) {
       sdlRenderer, intermediateFormat, SDL_TEXTUREACCESS_TARGET, w, h);
   if (next == nullptr) {
     LOG_LINE(ERROR) << "[sdl2w] Could not resize intermediate to " << w << "x"
-                    << h << ": " << std::string(SDL_GetError())
+                    << h << ": " << SDL_GetError()
                     << Logger::endl;
     SDL_SetRenderTarget(sdlRenderer, intermediate);
     return false;
@@ -275,7 +414,7 @@ bool Draw::resizeIntermediate(int w, int h) {
   SDL_SetTextureBlendMode(next, SDL_BLENDMODE_BLEND);
   if (SDL_SetRenderTarget(sdlRenderer, next) != 0) {
     LOG_LINE(ERROR) << "[sdl2w] Could not bind resized intermediate: "
-                    << std::string(SDL_GetError()) << Logger::endl;
+                    << SDL_GetError() << Logger::endl;
     SDL_DestroyTexture(next);
     SDL_SetRenderTarget(sdlRenderer, intermediate);
     return false;
@@ -315,7 +454,7 @@ void Draw::drawSprite(const Sprite& sprite, const RenderableParams& params) {
                    .clipW = sprite.w,
                    .clipH = sprite.h,
                    .centered = params.centered,
-                   .flipped = params.flipped});
+                   .flipped = params.flipped != sprite.flipped});
 }
 
 void Draw::drawSprite(const Sprite& sprite, const RenderableParamsEx& params) {
@@ -331,7 +470,7 @@ void Draw::drawSprite(const Sprite& sprite, const RenderableParamsEx& params) {
                    .clipW = sprite.w,
                    .clipH = sprite.h,
                    .centered = params.centered,
-                   .flipped = params.flipped});
+                   .flipped = params.flipped != sprite.flipped});
 }
 
 void Draw::drawSpriteInner(const Sprite& sprite,
@@ -339,8 +478,7 @@ void Draw::drawSpriteInner(const Sprite& sprite,
   SDL_Texture* tex = sprite.renderable.tex;
 
   if (tex == nullptr) {
-    if (invalidSpriteWarnings.find(sprite.name) ==
-        invalidSpriteWarnings.end()) {
+    if (!invalidSpriteWarnings.contains(sprite.name)) {
       LOG_LINE(ERROR) << "[sdl2w] Cannot drawSprite - Sprite missing required "
                          "texture: "
                       << sprite.name << Logger::endl;
@@ -390,11 +528,15 @@ void Draw::drawAnimation(const Animation& anim,
   } else {
     LOG_LINE(ERROR) << "Anim has not been initialized: '" << anim.toString()
                     << "'" << Logger::endl;
-    throw std::runtime_error(std::string(FAIL_ERROR_TEXT));
+    THROW_RUNTIME_ERROR(
+        bmin::String(FAIL_ERROR_TEXT.data(), FAIL_ERROR_TEXT.size()));
   }
 }
 
 void Draw::drawText(std::string_view text, const RenderTextParams& params) {
+  if (text.empty()) {
+    return;
+  }
   SDL_Texture* tex = getTextTexture(text, params);
   int width, height;
   SDL_QueryTexture(tex, nullptr, nullptr, &width, &height);
@@ -411,6 +553,45 @@ void Draw::drawText(std::string_view text, const RenderTextParams& params) {
                                  .clipH = height,
                                  .centered = params.centered,
                                  .flipped = false});
+}
+
+void Draw::drawDynamicText(std::string_view slot,
+                           std::string_view text,
+                           const RenderTextParams& params) {
+  if (text.empty()) {
+    return;
+  }
+  DynamicTextEntry& entry = getDynamicTextTexture(slot, text, params);
+  drawTexture(entry.texture.get(),
+              RenderableParamsEx{.scale = params.scale,
+                                 .angleDeg = params.angleDeg,
+                                 .x = params.x,
+                                 .y = params.y,
+                                 .w = entry.width,
+                                 .h = entry.height,
+                                 .clipX = 0,
+                                 .clipY = 0,
+                                 .clipW = entry.width,
+                                 .clipH = entry.height,
+                                 .centered = params.centered,
+                                 .flipped = false});
+}
+
+void Draw::clearTextCache() {
+  textCache.clear();
+  dynamicTextCache.clear();
+  textUseCounter = 0;
+}
+
+void Draw::clearDynamicText(std::string_view slot) {
+  dynamicTextCache.erase(slot);
+}
+
+void Draw::setTextCacheLimit(size_t limit) {
+  textCacheLimit = std::max<size_t>(1, limit);
+  while (textCache.size() > textCacheLimit) {
+    evictOldestTextTexture();
+  }
 }
 
 void Draw::drawRect(int x, int y, int w, int h, const SDL_Color& color) {
@@ -501,6 +682,8 @@ void Draw::clearScreen() {
 }
 
 void Draw::renderIntermediate() {
+  if (sdlRenderer == nullptr)
+    return;
   SDL_SetRenderTarget(sdlRenderer, nullptr);
 #ifdef __vita__
   SDL_SetRenderDrawColor(sdlRenderer, 0, 0, 0, 255);

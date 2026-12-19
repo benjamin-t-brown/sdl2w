@@ -1,12 +1,13 @@
 #pragma once
 
-#include <string>
+#include "bmin/String.h"
 #include <string_view>
 
 struct SDL_Window;
 struct SDL_Renderer;
 struct SDL_Texture;
 struct SDL_Surface;
+struct SDL_Cursor;
 struct Mix_Chunk;
 #ifdef __EMSCRIPTEN__
 typedef struct _TTF_Font TTF_Font;
@@ -22,20 +23,23 @@ typedef struct TTF_Font TTF_Font;
 typedef struct Mix_Music Mix_Music;
 #endif
 typedef struct _SDL_Joystick SDL_Joystick;
+typedef struct _SDL_GameController SDL_GameController;
 
 namespace sdl2w {
 const std::string_view FAIL_ERROR_TEXT{"sdl2w fail"};
 const std::string_view INDEXDB_PREFIX{"sdl2wdata"};
 const std::string_view ASSETS_PREFIX{""};
 
-inline std::string resolvePath(std::string_view path) {
+// Resolves an asset path against the platform asset root (app0: on Vita).
+inline bmin::String resolvePath(std::string_view path) {
 #ifdef __vita__
   if (path.find(':') != std::string_view::npos) {
-    return std::string(path);
+    return bmin::String(path.data(), path.size());
   }
-  return "app0:" + std::string(path);
+  return bmin::String("app0:") + bmin::String(path.data(), path.size());
 #else
-  return std::string(ASSETS_PREFIX) + std::string(path);
+  return bmin::String(ASSETS_PREFIX.data(), ASSETS_PREFIX.size()) +
+         bmin::String(path.data(), path.size());
 #endif
 }
 
@@ -62,9 +66,11 @@ struct SDL_Deleter {
   void operator()(SDL_Renderer* p) const;
   void operator()(SDL_Texture* p) const;
   void operator()(SDL_Surface* p) const;
+  void operator()(SDL_Cursor* p) const;
   void operator()(Mix_Chunk* p) const;
   void operator()(TTF_Font* p) const;
   void operator()(Mix_Music* p) const;
   void operator()(SDL_Joystick* p) const;
+  void operator()(SDL_GameController* p) const;
 };
 } // namespace sdl2w

@@ -1,12 +1,21 @@
+#include <cstdlib>
+#include <ctime>
+#include <exception>
 #include <string_view>
 
-#include "lib/sdl2w/Animation.h"
-#include "lib/sdl2w/AssetLoader.h"
-#include "lib/sdl2w/Draw.h"
-#include "lib/sdl2w/L10n.h"
-#include "lib/sdl2w/Logger.h"
-#include "lib/sdl2w/Init.h"
-#include "lib/sdl2w/Window.h"
+#ifdef SDL2W_USE_MODULES
+import sdl2w;
+import bmin.string_interop;
+#else
+#include "Animation.h"
+#include "AssetLoader.h"
+#include "Draw.h"
+#include "Init.h"
+#include "L10n.h"
+#include "Logger.h"
+#include "Store.h"
+#include "Window.h"
+#endif
 
 void runProgram(int argc, char** argv) {
   const int w = 640;
@@ -24,13 +33,13 @@ void runProgram(int argc, char** argv) {
                            .renderW = w,
                            .renderH = h,
                        });
-  sdl2w::L10n::init(std::vector<std::string>({"en", "la"}));
+  sdl2w::L10n::init({"en", "la"});
 
   // language/log to file (requires monofonto)
   sdl2w::setupStartupArgs(argc, argv, window);
 
-  // disable translations by setting to "default"
-  // sdl2w::L10n::setLanguage("default");
+  // disable translations by setting to DISABLE_TRANSLATIONS
+  // sdl2w::L10n::setLanguage(DISABLE_TRANSLATIONS);
 
   window.getDraw().setBackgroundColor({0, 0, 145});
 
@@ -55,11 +64,11 @@ void runProgram(int argc, char** argv) {
 
   double fractalRotation = 0;
 
-  std::string lastKeyPressed = "";
+  bmin::String lastKeyPressed = "";
   window.getEvents().setKeyboardEvent(
       sdl2w::ON_KEY_DOWN, [&](std::string_view key, int button) {
-        LOG(INFO) << "Keyboard down: " << key << " (" << button << ")"
-                  << LOG_ENDL;
+        sdl2w::log(sdl2w::INFO)
+            << "Keyboard down: " << key << " (" << button << ")" << sdl2w::endl;
         if (key == "Left") {
           kenDirection = 0;
         } else if (key == "Right") {
@@ -81,8 +90,8 @@ void runProgram(int argc, char** argv) {
           window.playSound("test3");
         }
 
-        lastKeyPressed =
-            std::string(key) + " (" + std::to_string(button) + ")";
+        lastKeyPressed = bmin::String(key.data(), key.size()) + " (" +
+                         bmin::toString(button) + ")";
       });
 
   auto _loadLoop = [&]() {
@@ -91,20 +100,22 @@ void runProgram(int argc, char** argv) {
   };
 
   auto _onLoaded = [&]() {
-    LOG(INFO) << "Init cb" << LOG_ENDL;
+    sdl2w::log(sdl2w::INFO) << "Init cb" << sdl2w::endl;
     try {
-      std::string localFile = sdl2w::loadFileAsString("localFile.txt");
-      LOG(INFO) << "localFile.txt contents: " << localFile << LOG_ENDL;
+      bmin::String localFile = sdl2w::loadFileAsString("localFile.txt");
+      sdl2w::log(sdl2w::INFO)
+          << "localFile.txt contents: " << localFile << sdl2w::endl;
       localFile += "a";
-      sdl2w::saveFileAsString("localFile.txt", localFile);
+      sdl2w::saveFileAsString("localFile.txt", localFile.sliceView());
     } catch (std::exception& e) {
-      LOG(INFO) << "localFile.txt does not exist, so creating it." << LOG_ENDL;
+      sdl2w::log(sdl2w::INFO)
+          << "localFile.txt does not exist, so creating it." << sdl2w::endl;
       sdl2w::saveFileAsString("localFile.txt", "Hello World!");
     }
   };
 
   auto _mainLoop = [&]() {
-    const int dt = window.getDeltaTime();
+    const double dt = window.getDeltaTime();
 
     // update
     kenWalkAnim.update(dt);
@@ -187,8 +198,10 @@ void runProgram(int argc, char** argv) {
                                 .color = {200, 200, 200},
                                 .centered = true});
 
+    const bmin::String lastKeyLabel =
+        bmin::String(TRANSLATE("Last key pressed: ")) + lastKeyPressed;
     d.drawText(
-        TRANSLATE("Last key pressed: ") + lastKeyPressed,
+        lastKeyLabel.sliceView(),
         sdl2w::RenderTextParams{.fontName = "default",
                                 .fontSize = sdl2w::TextSize::TEXT_SIZE_16,
                                 .x = 8,
@@ -202,14 +215,14 @@ void runProgram(int argc, char** argv) {
 }
 
 int main(int argc, char** argv) {
-  LOG(INFO) << "Start program" << LOG_ENDL;
+  sdl2w::log(sdl2w::INFO) << "Start program" << sdl2w::endl;
   sdl2w::Window::init();
   srand(time(NULL));
 
   runProgram(argc, argv);
 
   sdl2w::Window::unInit();
-  LOG(INFO) << "End program" << LOG_ENDL;
+  sdl2w::log(sdl2w::INFO) << "End program" << sdl2w::endl;
 
   return 0;
 }

@@ -3,30 +3,51 @@
 #include "Draw.h"
 #include "Events.h"
 #include "Store.h"
-#include <deque>
+#include "bmin/DynArray.h"
+#include "bmin/Queue.h"
+#include "bmin/String.h"
+#include "bmin/UniquePtr.h"
 #include <functional>
-#include <string>
 #include <string_view>
 
 namespace sdl2w {
 
 constexpr const char* FONT_DEFAULT = "default";
 
+enum class SystemCursor {
+  Arrow,
+  IBeam,
+  Wait,
+  Crosshair,
+  WaitArrow,
+  SizeNWSE,
+  SizeNESW,
+  SizeWE,
+  SizeNS,
+  SizeAll,
+  No,
+  Hand
+};
+
 struct Window2Params {
   DrawMode mode = DrawMode::GPU;
-  std::string title;
+  bmin::String title;
   int w;
   int h;
   int x;
   int y;
   int renderW;
   int renderH;
+  bool vsync = true;
+  // Create the window with SDL_WINDOW_RESIZABLE (ignored on Vita).
+  bool resizable = false;
+  bool borderless = false;
+  bool fullscreen = false;
+  double maxDeltaTime = 100.0;
   // Translate controller buttons / left stick (and the Vita joystick fallback)
   // into synthesized key events. Raw events are always forwarded to the event
   // handler regardless.
   bool controllerAsKeys = true;
-  // Create the window with SDL_WINDOW_RESIZABLE (ignored on Vita).
-  bool resizable = false;
   // Make the intermediate texture track the window's output size (no logical
   // size scaling) and recreate it on SDL_WINDOWEVENT_SIZE_CHANGED. Ignored on
   // Vita.
@@ -39,18 +60,18 @@ struct Window2Params {
 
 struct ExternalEvent {
   int event;
-  std::string payload;
+  bmin::String payload;
 };
 
 class Window {
   Store& store;
   Draw draw;
   Events events;
-  std::deque<double> pastFrameTimes;
+  bmin::Queue<double> pastFrameTimes;
   std::function<bool(void)> initializingCb;
   std::function<void(void)> onInitCb;
   std::function<bool(void)> loopCb;
-  std::vector<ExternalEvent> externalEvents;
+  bmin::DynArray<ExternalEvent> externalEvents;
 
   std::pair<int, int> mousePos;
   uint64_t now;
@@ -65,35 +86,53 @@ class Window {
   int soundPct = 100;
   int musicPct = 100;
   int numSoundChannels = 16;
-  int initTime = 0;
-  int initTimeMax = 500;
+  double initTime = 0;
+  double initTimeMax = 500;
+  double maxDeltaTime = 100.0;
   bool firstLoop = true;
   bool isLooping = false;
+  static constexpr int kSystemCursorCount =
+      static_cast<int>(SystemCursor::Hand) + 1;
+  bmin::UniquePtr<SDL_Cursor, SDL_Deleter> systemCursors[kSystemCursorCount];
+  bmin::UniquePtr<SDL_Cursor, SDL_Deleter> colorCursor;
+  SystemCursor currentSystemCursor = SystemCursor::Arrow;
+  bool colorCursorActive = false;
   bool controllerAsKeys = true;
   bool windowSizedIntermediate = false;
 
   static bool _isInit;
+  static bool _audioInitialized;
+  static bool _imageInitialized;
+  static int _mixerCodecFlags;
+  static Window* _activeWindow;
 
 public:
   static bool isInit();
-  static void init();
+  static void init(int audioChannels = 2);
   static void unInit();
+  static Window* getActiveWindow() { return _activeWindow; }
   static bool _soundEnabled;
   static bool _inputEnabled;
 
   Window(Store& store, const Window2Params& params);
   ~Window();
+  Window(const Window&) = delete;
+  Window& operator=(const Window&) = delete;
+  Window(Window&&) = delete;
+  Window& operator=(Window&&) = delete;
 
   SDL_Window* getSdlWindow() const { return sdlWindow; }
   Draw& getDraw() { return draw; }
   Store& getStore() { return store; }
   Events& getEvents() { return events; }
-  void pushExternalEvent(int event, std::string payload) {
-    externalEvents.push_back({event, payload});
+  void pushExternalEvent(int event, std::string_view payload) {
+    externalEvents.pushBack(
+        {event, bmin::String(payload.data(), payload.size())});
   }
-  void processExternalEvents(std::function<void(int, std::string)> callback) {
-    for (auto& event : externalEvents) {
-      callback(event.event, event.payload);
+  void
+  processExternalEvents(std::function<void(int, std::string_view)> callback) {
+    for (size_t i = 0; i < externalEvents.size(); ++i) {
+      callback(externalEvents[i].event, externalEvents[i].payload.sliceView());
     }
     externalEvents.clear();
   }
@@ -108,7 +147,21 @@ public:
   bool isMusicPlaying() const;
   std::pair<int, int> getDims() const;
   std::pair<int, int> getRenderDims() const;
-  int getDeltaTime() const { return static_cast<int>(deltaTime); }
+  double getDeltaTime() const { return deltaTime; }
+  double getAverageFrameTime() const;
+  double getFps() const;
+  void setMaxDeltaTime(double ms);
+  void setTitle(std::string_view title);
+  void setFullscreen(bool enabled);
+  void setSystemCursor(SystemCursor cursor);
+  SystemCursor getSystemCursor() const { return currentSystemCursor; }
+  void setColorCursorFromFile(std::string_view path, int hotX, int hotY);
+  bool hasColorCursor() const { return colorCursorActive; }
+  void resetCursor();
+  void setCursorVisible(bool visible);
+  bool isCursorVisible() const;
+  bool enableControllers() { return events.enableControllers(); }
+  void disableControllers() { events.disableControllers(); }
 
   void renderLoop();
   void setInitTimeMax(int max);
