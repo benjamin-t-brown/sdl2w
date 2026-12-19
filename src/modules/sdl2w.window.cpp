@@ -331,16 +331,6 @@ Window::Window(Store& store, const Window2Params& params)
                         SDL_GetError());
   }
   draw.setUseIntermediate(params.useIntermediate);
-#else
-  if (SDL_RenderSetLogicalSize(sdlRenderer, params.renderW, params.renderH) !=
-      0) {
-    SDL_DestroyRenderer(sdlRenderer);
-    SDL_DestroyWindow(sdlWindow);
-    sdlRenderer = nullptr;
-    sdlWindow = nullptr;
-    THROW_RUNTIME_ERROR(bmin::String("[sdl2w] Could not set logical size: ") +
-                        SDL_GetError());
-  }
 #endif
   Uint32 format = SDL_GetWindowPixelFormat(sdlWindow);
   try {
